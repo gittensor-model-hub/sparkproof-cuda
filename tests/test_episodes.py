@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from sparkproof.generate.gateway_client import GatewayTransientError
 from sparkproof.publish.hf_dataset import trajectory_to_messages_record
 from sparkproof.teacher_request import generation_config, verify_request_sha256
 from sparkproof.triton_dataset.episodes import (
@@ -133,6 +134,81 @@ def test_generate_with_repair_records_multi_turn_episode(monkeypatch):
         generation_config(max_tokens=1024, temperature=0.7),
     )
     assert result.record["metadata"].get("optimize_request_sha256")
+
+
+def test_optimize_gateway_failure_keeps_verified_kernel(monkeypatch):
+    """A transient optimize-pass failure must not discard the already-verified kernel."""
+    calls: list[str] = []
+
+    def fake_generate(*, prompt, provider, max_tokens, temperature, system=None, **kwargs):
+        calls.append(prompt)
+        if len(calls) == 1:
+            return gateway_record_from_prompt(
+                gateway="openrouter",
+                provider=provider,
+                prompt=prompt,
+                system=system,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                model="claude-fable-5",
+                response=PASS_CODE,
+                reasoning="tiling and masking rationale for the fused kernel.",
+                metadata={"usage": {"completion_tokens": 12}},
+            )
+        # The optimize pass is the second teacher call — make it fail transiently.
+        raise GatewayTransientError("yunwu read timeout after retries")
+
+    monkeypatch.setattr(
+        "sparkproof.triton_dataset.multi_candidate.generate_via_gateway",
+        fake_generate,
+    )
+
+    validator = _SeqValidator(
+        [
+            {
+                "passed": True,
+                "stages": {},
+                "benchmark": {"correctness_pass_rate": 1.0, "normalized_speedup": 1.0, "composite_score": 0.6},
+            },
+        ]
+    )
+
+    result = generate_with_repair(
+        gateway="openrouter",
+        api_key="key",
+        provider="anthropic",
+        prompt="write a fused add kernel",
+        system="sys",
+        max_tokens=1024,
+        temperature=0.7,
+        max_repairs=0,
+        validator=validator,
+        run_benchmark=True,
+        record_episode=True,
+        enable_optimize=True,
+    )
+
+    assert result is not None
+    assert result.validation.get("passed") is True
+    # The verified base kernel survives — not thrown away by the flaky optimize call.
+    assert "SPARKPROOF_TRITON_PASS" in result.record["response"]
+    meta = result.record["metadata"]
+    assert "GatewayTransientError" in meta["optimize_error"]
+
+    episode = meta["episode"]
+    assert episode["optimize_used"] is False
+    # No dangling optimize_feedback turn: the episode ends on the accepted answer.
+    kinds = [t["kind"] for t in episode["turns"]]
+    assert kinds == ["task", "attempt"]
+    assert episode["turns"][-1]["role"] == "assistant"
+
+    # Leaf hash still fingerprints the mining task and passes release-gate verification.
+    verify_request_sha256(
+        result.record,
+        generation_config(max_tokens=1024, temperature=0.7),
+    )
+    # Exactly two teacher calls: the winning attempt + the failed optimize attempt.
+    assert len(calls) == 2
 
 
 def test_episode_disabled_keeps_single_turn_export(monkeypatch):

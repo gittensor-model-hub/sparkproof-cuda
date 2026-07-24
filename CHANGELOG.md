@@ -17,6 +17,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   single Prompt→Answer rows. Flags: `--no-episodes`, `--no-optimize`.
 
 ### Fixed
+- **Multi-turn generation no longer discards verified kernels on a flaky enhancement call**:
+  the optimization pass (`generate_with_repair`) and the Sol→Fable CoT recovery
+  (`generate_best_of_n`) run *after* a kernel already passed hardware validation. A
+  transient gateway/benchmark failure in either used to propagate up and record the whole
+  prompt as a `gateway_error` row, throwing away the verified result. Both passes are now
+  best-effort: on failure they fall back to the verified base kernel/winner, drop any
+  dangling `optimize_feedback` turn so the episode stays well-formed, and record
+  `metadata.optimize_error` for the optimize case.
 - **Yunwu teacher timeouts during dataset generation**: gateway chat calls now default to
   a 15-minute read timeout on yunwu (900s; was 300s), retry transient failures (read
   timeout, connection blips, HTTP 429/502/503/504) with exponential backoff, and record

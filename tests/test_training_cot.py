@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from sparkproof.generate.gateway_client import GatewayTransientError
 from sparkproof.publish.hf_dataset import trajectory_to_messages_record
 from sparkproof.teacher_request import generation_config, verify_request_sha256
 from sparkproof.triton_dataset.multi_candidate import CandidateResult, generate_best_of_n
@@ -297,3 +298,74 @@ def test_generate_best_of_n_recovers_cot_when_sol_wins(monkeypatch):
     assert winner.provider == "anthropic"
     assert winner.record["metadata"]["cot_recovery"] == "fable_resolve"
     assert winner.record["prompt"] == "original task"
+
+
+def test_generate_best_of_n_keeps_winner_when_cot_recovery_fails(monkeypatch):
+    """A transient CoT-recovery failure must not discard the verified Sol winner."""
+
+    def fake_generate(*, provider, prompt, gateway="openrouter", max_tokens=2048, temperature=0.7, system=None, **kwargs):
+        if provider == "openai":
+            return gateway_record_from_prompt(
+                gateway=gateway,
+                provider=provider,
+                prompt=prompt,
+                system=system,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                model="gpt-5.6",
+                response=SOL_KERNEL,
+                reasoning=ENCRYPTED_DETAILS,
+                metadata={"usage": {"completion_tokens": 10}},
+            )
+        # Fable CoT-recovery calls (re-solve / explain) fail transiently.
+        if "Reference verified" in prompt or "VERIFIED correct" in prompt:
+            raise GatewayTransientError("yunwu read timeout during CoT recovery")
+        # anthropic base attempt fails, so Sol is the sole verified winner.
+        return gateway_record_from_prompt(
+            gateway=gateway,
+            provider=provider,
+            prompt=prompt,
+            system=system,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            model="claude-fable-5",
+            response="```python\nraise RuntimeError('bad')\n```",
+            reasoning=FABLE_REASONING,
+            metadata={"usage": {"completion_tokens": 5}},
+        )
+
+    class FakeValidator:
+        def validate_response(self, response, **kwargs):
+            if "raise RuntimeError" in response:
+                return {"passed": False, "fail_reason": "runtime_error", "stages": {}}
+            return {
+                "passed": True,
+                "stages": {},
+                "benchmark": {"correctness_pass_rate": 1.0, "normalized_speedup": 1.0},
+            }
+
+    monkeypatch.setattr(
+        "sparkproof.triton_dataset.multi_candidate.generate_via_gateway",
+        fake_generate,
+    )
+    monkeypatch.setattr(
+        "sparkproof.triton_dataset.training_cot.generate_via_gateway",
+        fake_generate,
+    )
+
+    winner, candidates = generate_best_of_n(
+        gateway="openrouter",
+        api_key="key",
+        prompt_record={"task_id": "t1", "prompt": "original task", "source": "torch_op"},
+        providers=["anthropic", "openai"],
+        validator=FakeValidator(),
+    )
+
+    assert len(candidates) == 2
+    # The verified Sol winner survives the failed recovery, unchanged.
+    assert winner is not None
+    assert winner.provider == "openai"
+    assert winner.validation.get("passed") is True
+    assert "SPARKPROOF_TRITON_PASS" in winner.record["response"]
+    # No half-applied recovery metadata was stamped onto the winner.
+    assert "cot_recovery" not in (winner.record.get("metadata") or {})

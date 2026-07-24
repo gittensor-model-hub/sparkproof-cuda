@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass
 from typing import Any
 
@@ -184,8 +185,11 @@ def generate_with_repair(
             repairs_used = repairs
             optimize_used = False
             optimize_improved = False
+            optimize_error: str | None = None
 
-            # Optional measured optimization pass after a correct kernel.
+            # Optional measured optimization pass after a correct kernel. This is a
+            # best-effort enhancement: the base kernel is already verified, so a
+            # transient gateway/benchmark failure here must never discard it.
             if enable_optimize and run_benchmark:
                 code = extract_code(record["response"])
                 opt_user = optimize_feedback_content(
@@ -193,41 +197,55 @@ def generate_with_repair(
                     code=code,
                     validation=validation,
                 )
+                opt_turn_index: int | None = None
                 if record_episode:
                     turns.append(_turn(role="user", kind="optimize_feedback", content=opt_user))
-                opt_record = generate_via_gateway(
-                    gateway=gateway,
-                    api_key=api_key,
-                    provider=provider,
-                    prompt=opt_user,
-                    system=system,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                )
-                if prompt_meta:
-                    opt_record.setdefault("metadata", {})
-                    opt_record["metadata"]["prompt_meta"] = prompt_meta
-                opt_validation = validator.validate_response(
-                    opt_record["response"],
-                    run_benchmark=True,
-                    strict=strict_validate,
-                    capture_ir=capture_ir,
-                    prompt_meta=prompt_meta,
-                )
-                optimize_used = True
-                if record_episode:
-                    turns.append(_assistant_episode_turn(opt_record, opt_validation, kind="optimize"))
-                if opt_validation.get("passed"):
-                    baseline = acceptance_score(validation)
-                    opt_usage = (opt_record.get("metadata") or {}).get("usage") or {}
-                    opt_tokens = int(opt_usage.get("completion_tokens") or opt_usage.get("output_tokens") or 0)
-                    opt_score = acceptance_score(opt_validation, output_tokens=opt_tokens)
-                    if opt_score >= baseline or _speedup(opt_validation) > _speedup(validation):
-                        final_record = dict(opt_record)
-                        final_validation = opt_validation
-                        optimize_improved = opt_score > baseline or _speedup(opt_validation) > _speedup(
-                            validation
-                        )
+                    opt_turn_index = len(turns) - 1
+                try:
+                    opt_record = generate_via_gateway(
+                        gateway=gateway,
+                        api_key=api_key,
+                        provider=provider,
+                        prompt=opt_user,
+                        system=system,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                    )
+                    if prompt_meta:
+                        opt_record.setdefault("metadata", {})
+                        opt_record["metadata"]["prompt_meta"] = prompt_meta
+                    opt_validation = validator.validate_response(
+                        opt_record["response"],
+                        run_benchmark=True,
+                        strict=strict_validate,
+                        capture_ir=capture_ir,
+                        prompt_meta=prompt_meta,
+                    )
+                except Exception as exc:  # noqa: BLE001 - keep the verified kernel
+                    optimize_error = f"{type(exc).__name__}: {exc}"
+                    print(
+                        f"optimize pass failed, keeping verified kernel: {optimize_error}",
+                        file=sys.stderr,
+                    )
+                    # Drop the dangling optimize_feedback user turn so the episode
+                    # still ends on the accepted assistant answer.
+                    if opt_turn_index is not None:
+                        del turns[opt_turn_index:]
+                else:
+                    optimize_used = True
+                    if record_episode:
+                        turns.append(_assistant_episode_turn(opt_record, opt_validation, kind="optimize"))
+                    if opt_validation.get("passed"):
+                        baseline = acceptance_score(validation)
+                        opt_usage = (opt_record.get("metadata") or {}).get("usage") or {}
+                        opt_tokens = int(opt_usage.get("completion_tokens") or opt_usage.get("output_tokens") or 0)
+                        opt_score = acceptance_score(opt_validation, output_tokens=opt_tokens)
+                        if opt_score >= baseline or _speedup(opt_validation) > _speedup(validation):
+                            final_record = dict(opt_record)
+                            final_validation = opt_validation
+                            optimize_improved = opt_score > baseline or _speedup(opt_validation) > _speedup(
+                                validation
+                            )
 
             stamped = dict(final_record)
             stamped["sparkproof_validation"] = final_validation
@@ -238,6 +256,8 @@ def generate_with_repair(
             )
             stamped.setdefault("metadata", {})
             stamped["metadata"]["tier"] = tier
+            if optimize_error:
+                stamped["metadata"]["optimize_error"] = optimize_error
             if prompt_meta:
                 stamped["metadata"]["prompt_meta"] = prompt_meta
             if record_episode:
@@ -383,19 +403,28 @@ def generate_best_of_n(
     if winner is not None and recover_training_cot:
         from sparkproof.triton_dataset.training_cot import recover_openai_winner_cot
 
-        winner = recover_openai_winner_cot(
-            winner,
-            gateway=gateway,
-            api_key=api_key,
-            original_prompt=prompt,
-            system=system,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            validator=validator,
-            run_benchmark=run_benchmark,
-            strict_validate=strict_validate,
-            capture_ir=capture_ir,
-        )
+        # Best-effort: the winner already passed hardware validation. If CoT
+        # recovery's extra teacher calls fail transiently, keep the verified
+        # winner (with its encrypted/empty reasoning) rather than losing it.
+        try:
+            winner = recover_openai_winner_cot(
+                winner,
+                gateway=gateway,
+                api_key=api_key,
+                original_prompt=prompt,
+                system=system,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                validator=validator,
+                run_benchmark=run_benchmark,
+                strict_validate=strict_validate,
+                capture_ir=capture_ir,
+            )
+        except Exception as exc:  # noqa: BLE001 - keep the verified winner
+            print(
+                f"CoT recovery failed, keeping verified winner: {type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
     return winner, candidates
 
 
