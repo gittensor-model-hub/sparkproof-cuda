@@ -175,3 +175,43 @@ def test_post_chat_retries_http_503(monkeypatch):
     )
     assert calls["n"] == 2
     assert payload["model"] == "gpt-5.6-sol"
+
+
+def test_post_chat_http_503_exhausted_raises_transient(monkeypatch):
+    """A retryable status that exhausts retries must be GatewayTransientError, not a
+    bare RuntimeError that escapes transient handling and aborts the whole run."""
+
+    def fake_urlopen(req, timeout=300):
+        raise urllib.error.HTTPError(req.full_url, 503, "unavailable", hdrs=None, fp=BytesIO(b"busy"))
+
+    monkeypatch.setattr(gateway_client.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(gateway_client.time, "sleep", lambda _: None)
+
+    with pytest.raises(GatewayTransientError):
+        gateway_client._post_chat(
+            gateway="yunwu",
+            api_key="k",
+            body={"model": "gpt-5.6-sol"},
+            timeout=30,
+            max_retries=1,
+        )
+
+
+def test_post_chat_non_retryable_http_stays_terminal(monkeypatch):
+    """A non-retryable status (401) aborts as a plain RuntimeError, never transient."""
+
+    def fake_urlopen(req, timeout=300):
+        raise urllib.error.HTTPError(req.full_url, 401, "unauthorized", hdrs=None, fp=BytesIO(b"bad key"))
+
+    monkeypatch.setattr(gateway_client.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(gateway_client.time, "sleep", lambda _: None)
+
+    with pytest.raises(RuntimeError) as excinfo:
+        gateway_client._post_chat(
+            gateway="openrouter",
+            api_key="k",
+            body={"model": "claude-fable-5"},
+            timeout=30,
+            max_retries=2,
+        )
+    assert not isinstance(excinfo.value, GatewayTransientError)

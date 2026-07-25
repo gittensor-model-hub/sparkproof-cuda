@@ -11,9 +11,33 @@ from sparkproof.policy import (
     allowed_teachers_manifest,
     validate_openrouter_trajectory,
 )
-from sparkproof.hashing import canonical_json_bytes, dataset_attestation_nonce, sha256_hex
-from sparkproof.verify import verify_bundle, verify_gpu_attestation, verify_manifest_policy, verify_tdx_attestation
+from sparkproof.hashing import (
+    canonical_json_bytes,
+    dataset_attestation_nonce,
+    sha256_hex,
+    verified_sample_leaf_hash,
+)
+from sparkproof.merkle import merkle_root
+from sparkproof.verify import (
+    verify_bundle,
+    verify_gpu_attestation,
+    verify_manifest_policy,
+    verify_raw_to_verified_consistency,
+    verify_tdx_attestation,
+    verify_trajectories_v2,
+)
 from tests.conftest_helpers import TEST_GEN_CONFIG, make_trajectory
+
+
+def _verified_v2(provider: str, model: str, *, prompt: str = "2+2?") -> dict:
+    traj = make_trajectory(provider, model, prompt=prompt)
+    traj["sparkproof_validation"] = {
+        "passed": True,
+        "triton_version": "3.7.1",
+        "code_sha256": "d" * 64,
+        "stages": ["syntax", "triton_api", "compile_execute"],
+    }
+    return traj
 
 
 def test_verify_gpu_attestation_accepts_matching_nonce(tmp_path: Path):
@@ -221,3 +245,73 @@ def test_verify_manifest_policy_reads_architecture_from_gpu_profile_fallback():
     manifest = _sparkproof2_manifest(gpu_architecture=None, gpu_profile={"gpu_architecture": "hopper-h200"})
     issues = verify_manifest_policy(manifest)
     assert not any("gpu_architecture" in i for i in issues)
+
+
+def test_verify_bundle_fails_closed_on_malformed_manifest(tmp_path: Path):
+    """An adversarial/corrupt manifest must yield verified=False, never crash the verifier."""
+    (tmp_path / "manifest.json").write_text("{ this is not valid json")
+    (tmp_path / "trajectories.jsonl").write_text(
+        json.dumps(make_trajectory("anthropic", "claude-fable-5")) + "\n"
+    )
+    report = verify_bundle(tmp_path, require_gpu_attestation=False)
+    assert report["verified"] is False
+    assert any("invalid json" in i.lower() for i in report["issues"])
+
+
+def test_verify_bundle_fails_closed_on_manifest_missing_keys(tmp_path: Path):
+    """A sparkproof-2 manifest missing required keys is rejected, not a KeyError crash."""
+    (tmp_path / "manifest.json").write_text(json.dumps({"version": "sparkproof-2"}))
+    (tmp_path / "trajectories.jsonl").write_text(
+        json.dumps(_verified_v2("anthropic", "claude-fable-5")) + "\n"
+    )
+    report = verify_bundle(tmp_path, require_gpu_attestation=False)
+    assert report["verified"] is False  # and no exception was raised
+
+
+def test_verify_trajectories_v2_detects_tampered_committed_field():
+    """Mutating a Merkle-committed field after proving must fail verification."""
+    traj = _verified_v2("anthropic", "claude-fable-5", prompt="write add kernel")
+    manifest = _sparkproof2_manifest(
+        sample_count=1, merkle_root=merkle_root([verified_sample_leaf_hash(traj)])
+    )
+    assert verify_trajectories_v2([traj], manifest) == []
+
+    tampered = dict(traj)
+    tampered["response"] = "MUTATED after proving"
+    issues = verify_trajectories_v2([tampered], manifest)
+    assert any("merkle_root mismatch" in i for i in issues)
+
+
+def test_raw_to_verified_flags_injected_row(tmp_path: Path):
+    """A verified row with no matching passing raw row is post-proof injection."""
+    raw = [
+        _verified_v2("anthropic", "claude-fable-5", prompt="task-a"),
+        _verified_v2("openai", "gpt-5.6-sol", prompt="task-b"),
+    ]
+    (tmp_path / "trajectories_raw.jsonl").write_text("".join(json.dumps(r) + "\n" for r in raw))
+    reports = [{"index": 0, "validation": {"passed": True}}, {"index": 1, "validation": {"passed": True}}]
+    (tmp_path / "validation_report.jsonl").write_text("".join(json.dumps(r) + "\n" for r in reports))
+    manifest = {"raw_sample_count": 2}
+
+    # Honest bundle: verified rows are exactly the passing raw rows.
+    assert verify_raw_to_verified_consistency(tmp_path, manifest, raw) == []
+
+    injected = dict(raw[0])
+    injected["response"] = "INJECTED after validation"
+    issues = verify_raw_to_verified_consistency(tmp_path, manifest, raw + [injected])
+    assert any("inject" in i.lower() or "does not match" in i.lower() for i in issues)
+
+
+def test_raw_to_verified_flags_dropped_passing_row(tmp_path: Path):
+    """A passing raw row missing from the verified set is flagged (silent drop / swap)."""
+    raw = [
+        _verified_v2("anthropic", "claude-fable-5", prompt="task-a"),
+        _verified_v2("openai", "gpt-5.6-sol", prompt="task-b"),
+    ]
+    (tmp_path / "trajectories_raw.jsonl").write_text("".join(json.dumps(r) + "\n" for r in raw))
+    reports = [{"index": 0, "validation": {"passed": True}}, {"index": 1, "validation": {"passed": True}}]
+    (tmp_path / "validation_report.jsonl").write_text("".join(json.dumps(r) + "\n" for r in reports))
+    manifest = {"raw_sample_count": 2}
+
+    issues = verify_raw_to_verified_consistency(tmp_path, manifest, [raw[0]])
+    assert any("no matching verified row" in i for i in issues)

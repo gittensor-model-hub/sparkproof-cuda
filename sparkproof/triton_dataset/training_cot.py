@@ -23,6 +23,7 @@ from typing import Any
 from sparkproof.generate.gateway_client import generate_via_gateway
 from sparkproof.teacher_request import rebind_leaf_prompt
 from sparkproof.triton.validator import TritonKernelValidator
+from sparkproof.triton_dataset.usage import output_token_count
 
 
 COT_PROVIDER = "anthropic"
@@ -228,8 +229,7 @@ def recover_openai_winner_cot(
         stamped["sparkproof_validation"] = resolve_validation
         stamped.setdefault("metadata", {})
         stamped["metadata"]["tier"] = assign_tier(resolve_validation, repairs_used=0)
-        usage = (resolve_record.get("metadata") or {}).get("usage") or {}
-        output_tokens = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
+        output_tokens = output_token_count((resolve_record.get("metadata") or {}).get("usage"))
         score = acceptance_score(resolve_validation, output_tokens=output_tokens)
         return CandidateResult(
             provider=COT_PROVIDER,
