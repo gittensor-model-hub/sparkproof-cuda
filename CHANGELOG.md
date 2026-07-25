@@ -29,6 +29,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   now build their common 12-field teacher-provenance payload via one `_teacher_leaf_payload`
   helper, so a field can't be added to one tamper-evident boundary but not the other. Byte-identical
   (leaf hashing sorts keys); a golden test pins the exact digests.
+- **`generate_with_repair` optimize pass extracted (QUAL-5)**: the best-effort measured
+  optimization is now a self-contained `_run_optimize_pass` returning an `_OptimizeOutcome`, so the
+  accept branch reads linearly and the optimize/rollback logic is isolated. Behavior unchanged
+  (covered by the existing episode/optimize tests, including the transient-failure rollback).
 
 ### Security
 - **Anti-cheat catches torch-fallback indirection (SEC-6)**: `detect_torch_fallbacks` now flags

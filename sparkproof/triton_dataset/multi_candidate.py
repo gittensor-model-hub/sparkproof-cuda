@@ -119,6 +119,85 @@ def _assistant_episode_turn(record: dict[str, Any], validation: dict[str, Any], 
     )
 
 
+@dataclass(frozen=True)
+class _OptimizeOutcome:
+    record: dict[str, Any]
+    validation: dict[str, Any]
+    used: bool
+    improved: bool
+    error: str | None
+
+
+def _run_optimize_pass(
+    *,
+    base_record: dict[str, Any],
+    base_validation: dict[str, Any],
+    prompt: str,
+    system: str | None,
+    provider: str,
+    gateway: str,
+    api_key: str,
+    max_tokens: int,
+    temperature: float,
+    strict_validate: bool,
+    capture_ir: bool,
+    prompt_meta: dict[str, Any] | None,
+    validator: TritonKernelValidator,
+    turns: list[dict[str, Any]],
+    record_episode: bool,
+) -> _OptimizeOutcome:
+    """Best-effort measured optimization after a verified kernel.
+
+    Returns the chosen (base or optimized) record/validation. A transient
+    gateway/benchmark failure keeps the verified base kernel and rolls back the
+    dangling ``optimize_feedback`` turn so the episode still ends on the accepted
+    answer. Mutates ``turns`` (appends the optimize feedback + response turns).
+    """
+    code = extract_code(base_record["response"])
+    opt_user = optimize_feedback_content(original_task=prompt, code=code, validation=base_validation)
+    opt_turn_index: int | None = None
+    if record_episode:
+        turns.append(make_turn(role="user", kind="optimize_feedback", content=opt_user))
+        opt_turn_index = len(turns) - 1
+    try:
+        opt_record = generate_via_gateway(
+            gateway=gateway,
+            api_key=api_key,
+            provider=provider,
+            prompt=opt_user,
+            system=system,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        if prompt_meta:
+            opt_record.setdefault("metadata", {})
+            opt_record["metadata"]["prompt_meta"] = prompt_meta
+        opt_validation = validator.validate_response(
+            opt_record["response"],
+            run_benchmark=True,
+            strict=strict_validate,
+            capture_ir=capture_ir,
+            prompt_meta=prompt_meta,
+        )
+    except Exception as exc:  # noqa: BLE001 - keep the verified kernel
+        error = f"{type(exc).__name__}: {exc}"
+        print(f"optimize pass failed, keeping verified kernel: {error}", file=sys.stderr)
+        if opt_turn_index is not None:
+            del turns[opt_turn_index:]
+        return _OptimizeOutcome(base_record, base_validation, used=False, improved=False, error=error)
+
+    if record_episode:
+        turns.append(_assistant_episode_turn(opt_record, opt_validation, kind="optimize"))
+    if opt_validation.get("passed"):
+        baseline = acceptance_score(base_validation)
+        opt_tokens = output_token_count((opt_record.get("metadata") or {}).get("usage"))
+        opt_score = acceptance_score(opt_validation, output_tokens=opt_tokens)
+        if opt_score >= baseline or _speedup(opt_validation) > _speedup(base_validation):
+            improved = opt_score > baseline or _speedup(opt_validation) > _speedup(base_validation)
+            return _OptimizeOutcome(dict(opt_record), opt_validation, used=True, improved=improved, error=None)
+    return _OptimizeOutcome(base_record, base_validation, used=True, improved=False, error=None)
+
+
 def generate_with_repair(
     *,
     gateway: str,
@@ -177,71 +256,37 @@ def generate_with_repair(
             turns.append(_assistant_episode_turn(record, validation, kind=kind))
 
         if validation["passed"]:
-            final_record = dict(record)
+            final_record = record
             final_validation = validation
             repairs_used = repairs
             optimize_used = False
             optimize_improved = False
             optimize_error: str | None = None
 
-            # Optional measured optimization pass after a correct kernel. This is a
-            # best-effort enhancement: the base kernel is already verified, so a
-            # transient gateway/benchmark failure here must never discard it.
+            # Optional best-effort measured optimization pass after a correct kernel.
             if enable_optimize and run_benchmark:
-                code = extract_code(record["response"])
-                opt_user = optimize_feedback_content(
-                    original_task=prompt,
-                    code=code,
-                    validation=validation,
+                outcome = _run_optimize_pass(
+                    base_record=record,
+                    base_validation=validation,
+                    prompt=prompt,
+                    system=system,
+                    provider=provider,
+                    gateway=gateway,
+                    api_key=api_key,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    strict_validate=strict_validate,
+                    capture_ir=capture_ir,
+                    prompt_meta=prompt_meta,
+                    validator=validator,
+                    turns=turns,
+                    record_episode=record_episode,
                 )
-                opt_turn_index: int | None = None
-                if record_episode:
-                    turns.append(make_turn(role="user", kind="optimize_feedback", content=opt_user))
-                    opt_turn_index = len(turns) - 1
-                try:
-                    opt_record = generate_via_gateway(
-                        gateway=gateway,
-                        api_key=api_key,
-                        provider=provider,
-                        prompt=opt_user,
-                        system=system,
-                        max_tokens=max_tokens,
-                        temperature=temperature,
-                    )
-                    if prompt_meta:
-                        opt_record.setdefault("metadata", {})
-                        opt_record["metadata"]["prompt_meta"] = prompt_meta
-                    opt_validation = validator.validate_response(
-                        opt_record["response"],
-                        run_benchmark=True,
-                        strict=strict_validate,
-                        capture_ir=capture_ir,
-                        prompt_meta=prompt_meta,
-                    )
-                except Exception as exc:  # noqa: BLE001 - keep the verified kernel
-                    optimize_error = f"{type(exc).__name__}: {exc}"
-                    print(
-                        f"optimize pass failed, keeping verified kernel: {optimize_error}",
-                        file=sys.stderr,
-                    )
-                    # Drop the dangling optimize_feedback user turn so the episode
-                    # still ends on the accepted assistant answer.
-                    if opt_turn_index is not None:
-                        del turns[opt_turn_index:]
-                else:
-                    optimize_used = True
-                    if record_episode:
-                        turns.append(_assistant_episode_turn(opt_record, opt_validation, kind="optimize"))
-                    if opt_validation.get("passed"):
-                        baseline = acceptance_score(validation)
-                        opt_tokens = output_token_count((opt_record.get("metadata") or {}).get("usage"))
-                        opt_score = acceptance_score(opt_validation, output_tokens=opt_tokens)
-                        if opt_score >= baseline or _speedup(opt_validation) > _speedup(validation):
-                            final_record = dict(opt_record)
-                            final_validation = opt_validation
-                            optimize_improved = opt_score > baseline or _speedup(opt_validation) > _speedup(
-                                validation
-                            )
+                final_record = outcome.record
+                final_validation = outcome.validation
+                optimize_used = outcome.used
+                optimize_improved = outcome.improved
+                optimize_error = outcome.error
 
             stamped = dict(final_record)
             stamped["sparkproof_validation"] = final_validation
