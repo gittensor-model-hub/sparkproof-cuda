@@ -20,6 +20,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   trust-boundary findings deliberately left for maintainer sign-off).
 
 ### Security
+- **Production acceptance now requires cryptographic attestation (SEC-1/2/3, SEC-TDX-1)**:
+  the release gate (`run_release_gate`) and `sparkproof-verify --require-attestation` fail
+  closed unless `verify_bundle_online(strict=True)` passes — a valid **NVIDIA NRAS
+  signature** *and* an **Intel-DCAP-verified TDX quote** whose **MRTD is in the
+  SparkProof-enclave allow-list**. A hand-written `gpu_attestation.json`, an unsigned quote,
+  or a genuine quote from an unrecognized guest are all rejected. The cheap offline
+  `verify_bundle` / default `sparkproof-verify` are unchanged (CPU-only verification still
+  works). **Operational note:** the strict gate needs `dcap-qvl` and an MRTD allow-list
+  (`SPARKPROOF_TDX_MRTD_ALLOWLIST` env or `policies/tdx_mrtd_allowlist.json`); it fails
+  closed (rejects all bundles) until the known-good SparkProof MRTD is provisioned.
 - **Untrusted candidate code no longer sees host secrets**: the shared subprocess runner
   (`python_runner.run_python_source`, used by the Triton validator and reference bench)
   now runs teacher/miner-generated kernels with a **scrubbed environment** —

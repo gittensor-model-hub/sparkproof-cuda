@@ -130,6 +130,10 @@ def run_release_gate(
     problems_dir: Path | None = None,
     benchmark_py_dir: Path | None = None,
     registry_snapshot_path: Path | None = None,
+    require_attestation: bool = True,
+    jwk_client: Any | None = None,
+    openrouter_api_key: str | None = None,
+    mrtd_allowlist: set[str] | None = None,
 ) -> dict[str, Any]:
     from sparkproof.publish.hf_dataset import load_trajectories_jsonl
     from sparkproof.verify import verify_bundle
@@ -138,6 +142,27 @@ def run_release_gate(
     if not verification.get("verified"):
         issues = verification.get("issues") or ["bundle verification failed"]
         raise ValueError(f"release gate requires a valid GPU-attested sparkproof-2 bundle: {issues}")
+
+    # Offline verify is self-consistency only. The production gate additionally
+    # requires the cryptographic trust anchors: a valid NVIDIA NRAS signature and
+    # an Intel-DCAP-verified TDX quote bound to an allow-listed SparkProof-enclave
+    # MRTD. This fails closed — a hand-written attestation cannot pass. Use
+    # require_attestation=False only for offline/dev tests of the gate's other logic.
+    if require_attestation:
+        from sparkproof.verify_online import verify_bundle_online
+
+        online = verify_bundle_online(
+            bundle_dir,
+            openrouter_api_key=openrouter_api_key,
+            jwk_client=jwk_client,
+            strict=True,
+            mrtd_allowlist=mrtd_allowlist,
+        )
+        if not online.get("verified"):
+            raise ValueError(
+                "release gate requires cryptographically attested provenance "
+                f"(NRAS signature + Intel TDX DCAP + allow-listed MRTD): {online['issues']}"
+            )
 
     traj_path = bundle_dir / "trajectories.jsonl"
     if not traj_path.exists():

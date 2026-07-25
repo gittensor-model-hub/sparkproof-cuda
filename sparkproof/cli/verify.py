@@ -30,6 +30,13 @@ def main(argv: list[str] | None = None) -> int:
         help="also verify the NVIDIA NRAS token signature against NVIDIA's JWKS "
         "(and the OpenRouter generation ledger when OPENROUTER_API_KEY is set)",
     )
+    parser.add_argument(
+        "--require-attestation",
+        action="store_true",
+        help="STRICT: fail closed unless the NVIDIA NRAS signature and an Intel-DCAP-verified "
+        "TDX quote bound to an allow-listed SparkProof MRTD both verify. Implies --online. "
+        "Requires dcap-qvl and an MRTD allow-list (SPARKPROOF_TDX_MRTD_ALLOWLIST / policy file).",
+    )
     args = parser.parse_args(argv)
 
     report = verify_bundle(
@@ -37,12 +44,13 @@ def main(argv: list[str] | None = None) -> int:
         require_gpu_attestation=not args.allow_no_gpu_attest,
         production=not args.dev,
     )
-    if args.online:
+    if args.online or args.require_attestation:
         from sparkproof.verify_online import verify_bundle_online
 
         online = verify_bundle_online(
             args.bundle,
             openrouter_api_key=os.environ.get("OPENROUTER_API_KEY") or None,
+            strict=args.require_attestation,
         )
         report["online"] = online
         if not online["verified"]:

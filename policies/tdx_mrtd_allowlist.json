@@ -1,0 +1,4 @@
+{
+  "_comment": "Known-good SparkProof-enclave TDX MRTD (guest measurement) allow-list. Strict verification (release gate, `sparkproof-verify --require-attestation`) fails CLOSED while this is empty. Populate `mrtds` with the 48-byte hex MRTD(s) of the audited SparkProof TDX guest image, or set SPARKPROOF_TDX_MRTD_ALLOWLIST at runtime. See docs/SECURITY_FINDINGS.md (SEC-TDX-1).",
+  "mrtds": []
+}
