@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   trust-boundary findings deliberately left for maintainer sign-off).
 
 ### Security
+- **Anti-cheat catches torch-fallback indirection (SEC-6)**: `detect_torch_fallbacks` now flags
+  fallbacks reached indirectly from a launcher — `getattr(torch/F, …)` dynamic dispatch, a forbidden
+  op behind `functools.partial`, and a local alias (`f = torch.matmul; f(…)`) — not just directly
+  named calls. (Instantiate-then-call of an `nn` module is a tracked follow-up.)
 - **Row-count inflation blocked (CORR-3)**: `verify_raw_to_verified_consistency` now compares
   verified vs passing-raw trajectories as a multiset — duplicating one passing row N× to inflate
   `sample_count` is rejected, not just the previous set-membership subset check.
