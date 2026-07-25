@@ -20,6 +20,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   trust-boundary findings deliberately left for maintainer sign-off).
 
 ### Security
+- **Row-count inflation blocked (CORR-3)**: `verify_raw_to_verified_consistency` now compares
+  verified vs passing-raw trajectories as a multiset — duplicating one passing row N× to inflate
+  `sample_count` is rejected, not just the previous set-membership subset check.
+- **NRAS measurement gate can fail closed (SEC-8)**: `verify_nras_token(require_measurement=True)`
+  rejects a token with no `measres` / `x-nvidia-overall-att-result` claim; strict verification
+  (`verify_bundle_online(strict=True)`, the release gate) enables it, so an absent measurement no
+  longer silently passes. Default/offline verification stays grandfathered.
 - **Production acceptance now requires cryptographic attestation (SEC-1/2/3, SEC-TDX-1)**:
   the release gate (`run_release_gate`) and `sparkproof-verify --require-attestation` fail
   closed unless `verify_bundle_online(strict=True)` passes — a valid **NVIDIA NRAS

@@ -315,3 +315,23 @@ def test_raw_to_verified_flags_dropped_passing_row(tmp_path: Path):
 
     issues = verify_raw_to_verified_consistency(tmp_path, manifest, [raw[0]])
     assert any("no matching verified row" in i for i in issues)
+
+
+def test_raw_to_verified_flags_row_count_inflation(tmp_path: Path):
+    """CORR-3: duplicating one passing row N times must be rejected as inflation."""
+    raw = [
+        _verified_v2("anthropic", "claude-fable-5", prompt="task-a"),
+        _verified_v2("openai", "gpt-5.6-sol", prompt="task-b"),
+    ]
+    (tmp_path / "trajectories_raw.jsonl").write_text("".join(json.dumps(r) + "\n" for r in raw))
+    reports = [{"index": 0, "validation": {"passed": True}}, {"index": 1, "validation": {"passed": True}}]
+    (tmp_path / "validation_report.jsonl").write_text("".join(json.dumps(r) + "\n" for r in reports))
+    manifest = {"raw_sample_count": 2}
+
+    # Honest 1:1 multiset passes.
+    assert verify_raw_to_verified_consistency(tmp_path, manifest, raw) == []
+
+    # Three copies of a row that only passed once → inflation.
+    inflated = [raw[0], dict(raw[0]), dict(raw[0]), raw[1]]
+    issues = verify_raw_to_verified_consistency(tmp_path, manifest, inflated)
+    assert any("inflation" in i.lower() for i in issues)

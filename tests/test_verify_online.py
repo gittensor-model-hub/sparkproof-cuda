@@ -42,14 +42,15 @@ def keypair():
     return private, private.public_key()
 
 
-def _nras_token(private_key, *, nonce: str, measres: str = "comparison-successful") -> str:
+def _nras_token(private_key, *, nonce: str, measres: str | None = "comparison-successful") -> str:
     claims = {
         "iss": "https://nras.attestation.nvidia.com",
         "iat": int(time.time()) - 3600,
         "exp": int(time.time()) + 3600,
         "eat_nonce": nonce,
-        "measres": measres,
     }
+    if measres is not None:
+        claims["measres"] = measres
     raw_jwt = jwt.encode(claims, private_key, algorithm="ES384", headers={"kid": "k"})
     composite = [["JWT", "outer"], {"REMOTE_GPU_CLAIMS": [["JWT", raw_jwt]]}]
     return json.dumps(composite)
@@ -62,18 +63,26 @@ def _quote_with_mrtd(nonce: str, mrtd_hex: str) -> str:
     return base64.b64encode(bytes(buf)).decode()
 
 
-def _attested_bundle(tmp_path: Path, private_key, *, mrtd_hex: str = GOOD_MRTD, token: str | None = None) -> Path:
+def _attested_bundle(
+    tmp_path: Path,
+    private_key,
+    *,
+    mrtd_hex: str = GOOD_MRTD,
+    token: str | None = None,
+    measres: str | None = "comparison-successful",
+) -> Path:
     raw = [make_trajectory("anthropic", "claude-fable-5", prompt="add kernel")]
     (tmp_path / "trajectories_raw.jsonl").write_text(json.dumps(raw[0]) + "\n")
     (tmp_path / "trajectories.jsonl").write_text(json.dumps(raw[0]) + "\n")
     prompts_sha = "p" * 64
     (tmp_path / "manifest.json").write_text(json.dumps({"prompts_sha256": prompts_sha}))
     nonce = dataset_attestation_nonce(prompts_sha, sha256_hex(canonical_json_bytes(raw)))
+    resolved_token = token if token is not None else _nras_token(private_key, nonce=nonce, measres=measres)
     (tmp_path / "gpu_attestation.json").write_text(
         json.dumps(
             {
                 "passed": True,
-                "token": token if token is not None else _nras_token(private_key, nonce=nonce),
+                "token": resolved_token,
                 "nonce": nonce,
                 "claims": {"eat_nonce": nonce},
                 "tdx": {"quote_b64": _quote_with_mrtd(nonce, mrtd_hex), "report_data": tdx_report_data(nonce).hex()},
@@ -169,3 +178,14 @@ def test_nras_signature_flags_swapped_raw_archive(tmp_path, keypair):
     manifest = json.loads((bundle / "manifest.json").read_text())
     issues = verify_attestation_signature(bundle, manifest, jwk_client=_StaticJwkClient(public))
     assert any("nonce" in i.lower() for i in issues)
+
+
+def test_strict_online_rejects_token_missing_measurement(tmp_path, keypair, _dcap_ok):
+    """SEC-8: in strict mode an absent measurement claim fails closed."""
+    private, public = keypair
+    bundle = _attested_bundle(tmp_path, private, measres=None)
+    result = verify_bundle_online(
+        bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD}
+    )
+    assert result["verified"] is False
+    assert any("measurement" in i.lower() for i in result["issues"])

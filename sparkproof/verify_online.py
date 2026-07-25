@@ -44,6 +44,7 @@ def verify_attestation_signature(
     manifest: dict[str, Any],
     *,
     jwk_client: Any | None = None,
+    require_measurement: bool = False,
 ) -> list[str]:
     """Cryptographically verify the stored NRAS token signature + dataset nonce."""
     path = bundle_dir / "gpu_attestation.json"
@@ -62,7 +63,12 @@ def verify_attestation_signature(
             manifest.get("prompts_sha256") or "", sha256_hex(canonical_json_bytes(raw))
         )
 
-    result = verify_nras_token(token, expected_nonce=expected_nonce, jwk_client=jwk_client)
+    result = verify_nras_token(
+        token,
+        expected_nonce=expected_nonce,
+        jwk_client=jwk_client,
+        require_measurement=require_measurement,
+    )
     return [f"nras: {issue}" for issue in result["issues"]]
 
 
@@ -187,7 +193,9 @@ def verify_bundle_online(
     from an unrecognized guest is rejected.
     """
     manifest = json.loads((bundle_dir / "manifest.json").read_text())
-    issues = verify_attestation_signature(bundle_dir, manifest, jwk_client=jwk_client)
+    issues = verify_attestation_signature(
+        bundle_dir, manifest, jwk_client=jwk_client, require_measurement=strict
+    )
     issues.extend(
         verify_tdx_attestation_signature(bundle_dir, strict=strict, mrtd_allowlist=mrtd_allowlist)
     )

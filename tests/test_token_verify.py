@@ -219,3 +219,24 @@ def test_forged_device_token_fails(keypair):
     result = verify_nras_token(composite, jwk_client=_StaticJwkClient(public))
     assert result["verified"] is False
     assert any("GPU-0" in issue for issue in result["issues"])
+
+
+def test_require_measurement_rejects_absent_claim(keypair):
+    """SEC-8/TEST-6: with require_measurement, an absent measurement claim fails closed."""
+    private, public = keypair
+    claims = _claims()
+    del claims["measres"]
+    token = _make_token(private, claims)
+    result = verify_nras_token(token, jwk_client=_StaticJwkClient(public), require_measurement=True)
+    assert result["verified"] is False
+    assert any("measurement" in i.lower() for i in result["issues"])
+
+
+def test_absent_measurement_grandfathered_without_require(keypair):
+    """Default (non-strict) tolerates an absent measurement claim."""
+    private, public = keypair
+    claims = _claims()
+    del claims["measres"]
+    token = _make_token(private, claims)
+    result = verify_nras_token(token, jwk_client=_StaticJwkClient(public))
+    assert not any("measurement" in i.lower() for i in result["issues"])

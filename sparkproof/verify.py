@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -299,7 +300,7 @@ def verify_raw_to_verified_consistency(
     manifest: dict[str, Any],
     verified: list[dict[str, Any]],
 ) -> list[str]:
-    """Ensure verified rows are an unmodified subset of the attested raw archive."""
+    """Ensure verified rows are an unmodified multiset of the attested raw archive."""
     issues: list[str] = []
     raw_path = bundle_dir / "trajectories_raw.jsonl"
     report_path = bundle_dir / "validation_report.jsonl"
@@ -344,6 +345,19 @@ def verify_raw_to_verified_consistency(
             issues.append(
                 f"verified trajectory[{i}] does not match any passing raw archive row — "
                 "miner may have injected or altered rows after validation"
+            )
+
+    # Multiplicity: a verified fingerprint may appear at most as many times as it
+    # passed validation in the raw archive. The set checks above accept N duplicates
+    # of a single passing row, which would inflate sample_count — reject that here.
+    passing_counts = Counter(_trajectory_teacher_fingerprint(raw[idx]) for idx in passing_indices)
+    verified_counts = Counter(_trajectory_teacher_fingerprint(row) for row in verified)
+    for fp, vcount in verified_counts.items():
+        pcount = passing_counts.get(fp, 0)
+        if pcount and vcount > pcount:
+            issues.append(
+                f"verified set contains {vcount} copies of a trajectory that passed validation "
+                f"only {pcount} time(s) — row-count inflation by duplicating a verified row"
             )
 
     return issues

@@ -62,6 +62,7 @@ def verify_nras_token(
     expected_nonce: str | None = None,
     jwks_url: str = DEFAULT_NRAS_JWKS_URL,
     jwk_client: Any | None = None,
+    require_measurement: bool = False,
 ) -> dict[str, Any]:
     """Verify the NRAS signature and claims of a stored attestation token.
 
@@ -119,7 +120,15 @@ def verify_nras_token(
         issues.append("token missing iat (issuance time)")
 
     measurement = claims.get("measres") or claims.get("x-nvidia-overall-att-result")
-    if measurement is not None and str(measurement).lower() not in {"success", "comparison-successful", "true"}:
+    if measurement is None:
+        # Absent measurement claim: grandfathered off by default, but in strict
+        # production it must fail closed rather than silently skip the gate.
+        if require_measurement:
+            issues.append(
+                "attestation token has no measurement result (measres / "
+                "x-nvidia-overall-att-result) — cannot confirm a successful measured attestation"
+            )
+    elif str(measurement).lower() not in {"success", "comparison-successful", "true"}:
         issues.append(f"attestation measurement result is {measurement!r}, not success")
 
     if expected_nonce is not None and claims.get("eat_nonce") != expected_nonce:

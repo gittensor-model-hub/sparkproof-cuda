@@ -46,10 +46,10 @@ Listed here for completeness: untrusted candidate code previously ran with the f
 allow-list (keep only PATH/CUDA_*/TRITON_*) is a possible follow-up but risks breaking
 Triton JIT and needs GPU-side validation.
 
-### CORR-3 — raw→verified consistency is set-based, ignores multiplicity
+### CORR-3 — raw→verified consistency is set-based, ignores multiplicity — ✅ FIXED
 - **Where:** `sparkproof/verify.py` (`verify_raw_to_verified_consistency`).
-- **Verdict:** CONFIRMED. **What:** Verified rows are checked as a *set* subset of passing raw rows, so a miner can duplicate one passing row N× to inflate `sample_count`.
-- **Recommended fix:** Compare passing-raw vs verified fingerprints as **multisets** (`collections.Counter` equality). Changes what the verifier accepts → trust review. (New tests in `test_verify.py` pin the current subset behavior so a multiset upgrade is a deliberate, tested change.)
+- **Verdict:** CONFIRMED. **What:** Verified rows were checked as a *set* subset of passing raw rows, so a miner could duplicate one passing row N× to inflate `sample_count`.
+- **Fix (landed):** an additive `collections.Counter` check now rejects any verified fingerprint that appears more times than it passed validation in the raw archive (`test_raw_to_verified_flags_row_count_inflation`). The existing drop/injection set checks are unchanged.
 
 ### SEC-5 — `request_sha256` is self-consistency only
 - **Where:** `sparkproof/teacher_request.py`. After rebind it is recomputed from a synthetic body that was never sent, so it proves integrity, not that a teacher call happened. Downgrade its claims in the reward path; real binding needs an escrowed gateway ledger or in-enclave transcript.
@@ -65,7 +65,7 @@ Triton JIT and needs GPU-side validation.
 ## LOW — hardening and hygiene on the trust surface
 
 - **SEC-7** — timing nonce is embedded as a literal in the candidate's own temp source (`validator.py:89`); candidate can read `__file__` and forge the monitored-timing marker. Fix: run monitored `do_bench` in a parent process reading the result over a pipe.
-- **SEC-8** — NRAS measurement gate fails **open** when `measres` / `x-nvidia-overall-att-result` is absent (`token_verify.py:121`). Fix: require the claim present and in a positive allow-list in production (pair with a `test_token_verify` case asserting absence fails).
+- **SEC-8** — NRAS measurement gate fails **open** when `measres` / `x-nvidia-overall-att-result` is absent (`token_verify.py`). ✅ **FIXED:** `verify_nras_token(require_measurement=True)` now rejects an absent measurement claim, and the strict production path (`verify_bundle_online(strict=True)`) passes `require_measurement=strict`, so the release gate fails closed on it. Default/non-strict stays grandfathered.
 - **QUAL-1 / QUAL-3 / QUAL-5** — the fenced-code extractor (feeds the attested `code_sha256`), the 12-field teacher-leaf payload (`sample_leaf_hash` vs `verified_sample_leaf_hash`), and `generate_with_repair`'s stamping paths are duplicated. Deduping them reduces the risk of the attested-code-≠-inspected-code / v1-covers-less-than-v2 drift, but each edits a tamper-evident boundary and must be verified byte-identical under a golden test → design review.
 
 ---
