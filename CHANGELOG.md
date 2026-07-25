@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   decontamination/novelty) are unified into `triton_dataset/code_extract.extract_fenced_python`.
   Behavior is unchanged (golden test pins agreement across all entrypoints); this removes the
   risk of the copies drifting and desyncing the attested code from the inspected code.
+- **Shared teacher-leaf payload (QUAL-3)**: `sample_leaf_hash` and `verified_sample_leaf_hash`
+  now build their common 12-field teacher-provenance payload via one `_teacher_leaf_payload`
+  helper, so a field can't be added to one tamper-evident boundary but not the other. Byte-identical
+  (leaf hashing sorts keys); a golden test pins the exact digests.
 
 ### Security
 - **Anti-cheat catches torch-fallback indirection (SEC-6)**: `detect_torch_fallbacks` now flags
