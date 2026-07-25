@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from sparkproof.triton_dataset.code_extract import extract_fenced_python
 from sparkproof.triton_dataset.task_policy import FORBIDDEN_TRAINING_ORIGINS, assert_trainable_task
 
 
@@ -85,11 +86,7 @@ def semantic_task_fingerprint(task: dict[str, Any]) -> str:
 
 
 def extract_python_from_response(response: str) -> str:
-    for pattern in (r"```python\n(.*?)```", r"```\n(.*?)```"):
-        matches = re.findall(pattern, response, re.DOTALL)
-        if matches:
-            return "\n\n".join(matches)
-    return response
+    return extract_fenced_python(response)
 
 
 class TritonDecontaminator:

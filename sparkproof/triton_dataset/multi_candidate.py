@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import sys
 from dataclasses import dataclass
 from typing import Any
@@ -10,6 +9,7 @@ from typing import Any
 from sparkproof.generate.gateway_client import generate_via_gateway
 from sparkproof.policy import SUPPORTED_PROVIDERS
 from sparkproof.teacher_request import rebind_leaf_prompt
+from sparkproof.triton_dataset.code_extract import extract_fenced_python
 from sparkproof.triton.validator import TritonKernelValidator
 from sparkproof.triton_dataset.episodes import (
     assistant_content_from_record,
@@ -94,11 +94,7 @@ def _repair_prompt(broken_response: str, validation: dict[str, Any]) -> str:
 
 
 def extract_code(response: str) -> str:
-    for pattern in (r"```python\n(.*?)```", r"```\n(.*?)```"):
-        matches = re.findall(pattern, response, re.DOTALL)
-        if matches:
-            return "\n\n".join(matches)
-    return response
+    return extract_fenced_python(response)
 
 
 def _speedup(validation: dict[str, Any]) -> float:
