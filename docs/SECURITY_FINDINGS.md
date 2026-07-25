@@ -3,15 +3,24 @@
 Produced by the whole-project security audit (2026-07). This file tracks findings
 that **touch the attestation/verification trust boundary, the leaf/hash surface, or
 run determinism** and therefore require a maintainer design decision rather than a
-mechanical fix. They are **intentionally NOT changed** in the accompanying hardening
-PR, which limited itself to contained, trust-neutral fixes.
+mechanical fix.
 
 Severity uses the audit's adversarially-verified rating. "Verdict" is the
 independent verifier's conclusion (CONFIRMED = reproduced in the code as written).
 
+> **Status update — SEC-1/2/3 and SEC-TDX-1 are now ENFORCED.** The production
+> `run_release_gate` and `sparkproof-verify --require-attestation` now fail closed
+> unless the NVIDIA NRAS signature **and** an Intel-DCAP-verified TDX quote **bound
+> to an allow-listed SparkProof MRTD** all verify (`verify_bundle_online(strict=True)`).
+> The cheap offline `verify_bundle` / default `sparkproof-verify` are unchanged.
+> **Operational requirement:** the strict gate needs `dcap-qvl` installed and the MRTD
+> allow-list provisioned (`SPARKPROOF_TDX_MRTD_ALLOWLIST` or
+> `policies/tdx_mrtd_allowlist.json`); it **rejects everything** until the known-good
+> SparkProof-enclave MRTD is pinned. See the strike-through items below.
+
 ---
 
-## HIGH — attestation is forgeable on the default / release-gate path
+## HIGH — attestation forgeable on the default / release-gate path — ✅ ENFORCED (strict gate)
 
 ### SEC-1/2/3 — GPU (NRAS) signature and TDX DCAP verification are opt-in (`--online`)
 - **Where:** `sparkproof/verify.py` (`verify_gpu_attestation`, `verify_tdx_attestation`, `verify_bundle`), `sparkproof/verify_online.py`, `sparkproof/triton_dataset/release_gate.py`.

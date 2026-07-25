@@ -104,7 +104,7 @@ def test_run_release_gate_reports_all_novel_with_no_registry(tmp_path: Path):
     _write_eval_corpus(tmp_path / "eval")
     bundle = _build_bundle(tmp_path, [_verified_traj("api_tl_load"), _verified_traj("api_tl_store")])
 
-    manifest = run_release_gate(bundle, problems_dir=tmp_path / "eval")
+    manifest = run_release_gate(bundle, problems_dir=tmp_path / "eval", require_attestation=False)
 
     assert manifest["passed"] is True
     assert manifest["novelty"] == {
@@ -131,7 +131,7 @@ def test_run_release_gate_catches_within_bundle_duplicate(tmp_path: Path):
         ],
     )
 
-    manifest = run_release_gate(bundle, problems_dir=tmp_path / "eval")
+    manifest = run_release_gate(bundle, problems_dir=tmp_path / "eval", require_attestation=False)
 
     # Duplicates are reported for reward accounting, never block the gate.
     assert manifest["passed"] is True
@@ -154,7 +154,7 @@ def test_run_release_gate_checks_registry_snapshot(tmp_path: Path):
         [_verified_traj("vector_add_new", prompt=accepted_prompt, response=accepted_response)],
     )
 
-    manifest = run_release_gate(bundle, problems_dir=tmp_path / "eval", registry_snapshot_path=registry_path)
+    manifest = run_release_gate(bundle, problems_dir=tmp_path / "eval", registry_snapshot_path=registry_path, require_attestation=False)
 
     assert manifest["novelty"]["exact_duplicate_rows"] == 1
     assert manifest["novelty"]["novel_verified_rows"] == 0
@@ -168,7 +168,7 @@ def test_run_release_gate_excludes_blocked_rows_from_novelty(tmp_path: Path):
     bundle = _build_bundle(tmp_path, [_verified_traj("good_row"), blocked_row])
 
     with pytest.raises(ValueError, match="release gate failed"):
-        run_release_gate(bundle, problems_dir=tmp_path / "eval")
+        run_release_gate(bundle, problems_dir=tmp_path / "eval", require_attestation=False)
 
     manifest = json.loads((bundle / "dataset_manifest.json").read_text())
     assert manifest["novelty"]["verified_rows"] == 1
@@ -214,6 +214,14 @@ def test_run_release_gate_carries_hopper_gpu_architecture(tmp_path: Path):
         )
     )
 
-    dataset_manifest = run_release_gate(bundle, problems_dir=tmp_path / "eval")
+    dataset_manifest = run_release_gate(bundle, problems_dir=tmp_path / "eval", require_attestation=False)
     assert dataset_manifest["gpu_architecture"] == "hopper-h100"
     assert dataset_manifest["gpu_targets"] == ["hopper-h100"]
+
+
+def test_run_release_gate_requires_attestation_by_default(tmp_path: Path):
+    """The production gate rejects a bundle that is not cryptographically attested."""
+    _write_eval_corpus(tmp_path / "eval")
+    bundle = _build_bundle(tmp_path, [_verified_traj("t1")])
+    with pytest.raises(ValueError, match="attest"):
+        run_release_gate(bundle, problems_dir=tmp_path / "eval")

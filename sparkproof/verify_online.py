@@ -66,14 +66,23 @@ def verify_attestation_signature(
     return [f"nras: {issue}" for issue in result["issues"]]
 
 
-def verify_tdx_attestation_signature(bundle_dir: Path) -> list[str]:
-    """DCAP-verify the stored Intel TDX quote when present."""
+def verify_tdx_attestation_signature(
+    bundle_dir: Path,
+    *,
+    strict: bool = False,
+    mrtd_allowlist: set[str] | None = None,
+) -> list[str]:
+    """DCAP-verify the stored Intel TDX quote when present.
+
+    In ``strict`` mode a TDX quote is mandatory (absence is rejected, not
+    grandfathered) and its MRTD must be in the SparkProof-enclave allow-list.
+    """
     path = bundle_dir / "gpu_attestation.json"
     if not path.exists():
-        return []
+        return ["tdx: missing gpu_attestation.json"] if strict else []
     att = json.loads(path.read_text())
     if "tdx" not in att:
-        return []
+        return ["tdx: gpu_attestation.tdx required for production dataset bundles"] if strict else []
     tdx = att.get("tdx")
     if not tdx:
         return ["tdx: gpu_attestation.tdx required for production dataset bundles"]
@@ -81,8 +90,9 @@ def verify_tdx_attestation_signature(bundle_dir: Path) -> list[str]:
     if not quote_b64:
         return ["tdx: missing quote_b64"]
 
-    from sparkproof.gpu.tdx import verify_tdx_quote
+    from sparkproof.gpu.tdx import verify_tdx_measurement, verify_tdx_quote
 
+    issues: list[str] = []
     result = verify_tdx_quote(quote_b64)
     if not result.get("verified"):
         status = result.get("status") or "unknown"
@@ -90,8 +100,12 @@ def verify_tdx_attestation_signature(bundle_dir: Path) -> list[str]:
         detail = f"status={status!r}"
         if advisories:
             detail += f" advisories={advisories}"
-        return [f"tdx: Intel DCAP verification failed ({detail})"]
-    return []
+        issues.append(f"tdx: Intel DCAP verification failed ({detail})")
+    if strict:
+        # Bind the quote to a known-good SparkProof-enclave measurement — a
+        # genuine Intel-signed quote from any other TD must be rejected.
+        issues.extend(f"tdx: {i}" for i in verify_tdx_measurement(quote_b64, allowlist=mrtd_allowlist))
+    return issues
 
 
 def _default_fetch_generation(generation_id: str, api_key: str) -> dict[str, Any]:
@@ -162,11 +176,21 @@ def verify_bundle_online(
     openrouter_api_key: str | None = None,
     jwk_client: Any | None = None,
     max_generation_checks: int | None = None,
+    strict: bool = False,
+    mrtd_allowlist: set[str] | None = None,
 ) -> dict[str, Any]:
-    """Run all available online trust-anchor checks for a bundle."""
+    """Run all available online trust-anchor checks for a bundle.
+
+    With ``strict=True`` this is the production trust anchor: the NVIDIA NRAS
+    signature and the Intel TDX DCAP quote (bound to an allow-listed MRTD) are
+    both mandatory, so a hand-written ``gpu_attestation.json`` or a genuine quote
+    from an unrecognized guest is rejected.
+    """
     manifest = json.loads((bundle_dir / "manifest.json").read_text())
     issues = verify_attestation_signature(bundle_dir, manifest, jwk_client=jwk_client)
-    issues.extend(verify_tdx_attestation_signature(bundle_dir))
+    issues.extend(
+        verify_tdx_attestation_signature(bundle_dir, strict=strict, mrtd_allowlist=mrtd_allowlist)
+    )
 
     generation_checked = False
     if openrouter_api_key:
@@ -183,6 +207,7 @@ def verify_bundle_online(
     return {
         "verified": not issues,
         "issues": issues,
+        "strict": strict,
         "nras_signature_checked": True,
         "tdx_signature_checked": True,
         "openrouter_ledger_checked": generation_checked,
