@@ -15,8 +15,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   real validator feedback turns and an optional measured optimization pass when
   `--benchmark` is set. HF/SFT export prefers multi-turn chat messages over
   single Prompt→Answer rows. Flags: `--no-episodes`, `--no-optimize`.
+- **Audit follow-up docs**: `docs/PIPELINE_REDESIGN.md` (incremental, trust-preserving
+  datagen-factory redesign) and `docs/SECURITY_FINDINGS.md` (design-review backlog of
+  trust-boundary findings deliberately left for maintainer sign-off).
+
+### Security
+- **Untrusted candidate code no longer sees host secrets**: the shared subprocess runner
+  (`python_runner.run_python_source`, used by the Triton validator and reference bench)
+  now runs teacher/miner-generated kernels with a **scrubbed environment** —
+  `scrubbed_subprocess_env()` strips any variable whose name looks secret (`*_API_KEY`,
+  `*_TOKEN`, `*_SECRET`, wallet mnemonics, HuggingFace tokens, …) so candidate code cannot
+  read `OPENROUTER_API_KEY` / `YUNWU_API_KEY` out of `os.environ` and exfiltrate it.
+  Triton/CUDA runtime variables are preserved.
 
 ### Fixed
+- **Resume no longer silently drops transient tasks**: a `gateway_error` adjudication row
+  is now treated as non-terminal, so `--resume` retries it instead of counting it done.
+- **Retryable gateway HTTP errors are transient, not fatal**: an exhausted-retry
+  429/502/503/504 now raises `GatewayTransientError` (recorded as a `gateway_error` row and
+  skipped) instead of a bare `RuntimeError` that aborted the whole run; genuinely terminal
+  codes (401/400/…) still abort.
+- **Checkpoint ordering**: the winning trajectory is now checkpointed *before* the
+  adjudication row (the `--resume` completion marker), so a crash between the two writes can
+  no longer mark a task done while dropping its verified winner.
+- **Verifier fails closed on malformed/adversarial bundles**: `verify_bundle` now returns
+  `verified=false` (never crashes) on invalid manifest/trajectory JSON or a manifest missing
+  required keys; malformed rows and attestation JSON are rejected instead of raising.
+- **Consistent Blackwell pass-rate floor**: `sparkproof-generate` gained `--min-pass-rate`
+  (default `0.5`) and the library default rose from `0.0`→`0.5`, so the legacy path can no
+  longer seal a bundle on a single passing row.
+- **Self-evolution survives a malformed parent kernel**: `apply_evolution` catches
+  `SyntaxError` from `strip_boundary_mask` and skips the child instead of aborting the run.
 - **Multi-turn generation no longer discards verified kernels on a flaky enhancement call**:
   the optimization pass (`generate_with_repair`) and the Sol→Fable CoT recovery
   (`generate_best_of_n`) run *after* a kernel already passed hardware validation. A

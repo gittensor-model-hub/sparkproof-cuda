@@ -44,7 +44,7 @@ def prove_blackwell_bundle(
     strict_validate: bool = False,
     capture_ir: bool = False,
     attest_gpu: bool = True,
-    min_pass_rate: float = 0.0,
+    min_pass_rate: float = 0.5,
 ) -> dict[str, Any]:
     """Validate trajectories on Blackwell, filter to passing samples, re-seal manifest.
 
@@ -104,9 +104,7 @@ def prove_blackwell_bundle(
             {
                 "index": i,
                 "provider": record["provider"],
-                "prompt_sha256": __import__("hashlib")
-                .sha256(record["prompt"].encode())
-                .hexdigest(),
+                "prompt_sha256": sha256_hex(record["prompt"].encode()),
                 "validation": validation,
             }
         )

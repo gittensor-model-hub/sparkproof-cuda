@@ -82,7 +82,14 @@ def _post_chat(
                         " — yunwu has no channel for this model slug. "
                         "Run: sparkproof-yunwu-probe --auto --write-env .env"
                     )
-                raise RuntimeError(f"HTTP {e.code} from {gateway}: {detail}{hint}") from e
+                message = f"HTTP {e.code} from {gateway}: {detail}{hint}"
+                # A retryable status (429/502/503/504) that exhausted retries is
+                # transient: raise GatewayTransientError so the caller records a
+                # gateway_error row and moves on, rather than a bare RuntimeError
+                # that escapes transient handling and aborts the whole run.
+                if _is_retryable(e):
+                    raise GatewayTransientError(message) from e
+                raise RuntimeError(message) from e
         except Exception as e:
             last_exc = e
             if not _is_retryable(e) or attempt >= retries:

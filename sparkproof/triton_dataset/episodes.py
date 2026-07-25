@@ -85,7 +85,7 @@ def assistant_content_from_record(record: dict[str, Any]) -> str:
     return response
 
 
-def _turn(
+def make_turn(
     *,
     role: str,
     kind: str,

@@ -56,6 +56,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--benchmark", action="store_true", help="require benchmark score floor during validation")
     parser.add_argument(
+        "--min-pass-rate",
+        type=float,
+        default=0.5,
+        help="minimum fraction of trajectories that must pass Blackwell validation (default: 0.5)",
+    )
+    parser.add_argument(
         "--no-gpu-attest",
         action="store_true",
         help="skip GPU CC attestation during Blackwell prove (dev only)",
@@ -95,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
             gpu_index=args.gpu,
             benchmark=args.benchmark,
             attest_gpu=not args.no_gpu_attest,
+            min_pass_rate=args.min_pass_rate,
         )
         gpu_architecture = report["gpu_profile"].get("gpu_architecture", "blackwell")
         print(

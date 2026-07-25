@@ -65,7 +65,12 @@ def apply_evolution(parent: dict[str, Any], operation: str) -> dict[str, Any] | 
             return None
         from sparkproof.triton_dataset.mutator import strip_boundary_mask
 
-        broken, reason = strip_boundary_mask(gt)
+        try:
+            broken, reason = strip_boundary_mask(gt)
+        except SyntaxError:
+            # A malformed parent kernel must skip this evolution op, never abort
+            # the whole generation run mid-loop.
+            return None
         child["prompt"] = (
             f"Fix the Triton 3.7.1 kernel bug on {gpu_label}.\n\n```python\n{broken}\n```\n\nHint: {reason}"
         )

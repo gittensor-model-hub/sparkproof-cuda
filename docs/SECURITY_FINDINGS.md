@@ -1,0 +1,68 @@
+# SparkProof Security Findings — Design-Review Backlog
+
+Produced by the whole-project security audit (2026-07). This file tracks findings
+that **touch the attestation/verification trust boundary, the leaf/hash surface, or
+run determinism** and therefore require a maintainer design decision rather than a
+mechanical fix. They are **intentionally NOT changed** in the accompanying hardening
+PR, which limited itself to contained, trust-neutral fixes.
+
+Severity uses the audit's adversarially-verified rating. "Verdict" is the
+independent verifier's conclusion (CONFIRMED = reproduced in the code as written).
+
+---
+
+## HIGH — attestation is forgeable on the default / release-gate path
+
+### SEC-1/2/3 — GPU (NRAS) signature and TDX DCAP verification are opt-in (`--online`)
+- **Where:** `sparkproof/verify.py` (`verify_gpu_attestation`, `verify_tdx_attestation`, `verify_bundle`), `sparkproof/verify_online.py`, `sparkproof/triton_dataset/release_gate.py`.
+- **Verdict:** CONFIRMED.
+- **What:** The default `sparkproof-verify` and `run_release_gate` compute only *self-consistency* checks (REPORTDATA byte-slice equals the recomputed nonce; `gpu_attestation.passed` is trusted as written). The only steps that check Intel's DCAP signature over the TDX quote and NVIDIA's JWKS signature over the NRAS token live in `verify_online.*` behind the opt-in `--online` flag, which the release gate never invokes.
+- **Failure scenario:** A miner hand-writes `gpu_attestation.json` with `passed:true`, a `token_sha256` echoed into `manifest.attestation_hash`, and a self-referential `nonce = dataset_attestation_nonce(prompts_sha256, sha256(canonical(raw)))` (a pure function of miner-supplied bundle content). Omitting the `tdx` key grandfathers the TDX requirement. Default verify and the release gate both return `verified=true` without ever verifying a cryptographic signature.
+- **Recommended fix:** Make NRAS-signature + TDX-DCAP verification **mandatory** for any production `verified=true` (route the release gate / `verify_bundle` through `verify_bundle_online`, or refuse a `sparkproof-2` pass unless DCAP+NRAS ran). Blast radius: every release-gate verdict — this is the product's core soundness claim, hence design review.
+
+### SEC-TDX-1 — TDX MRTD is never checked against an allow-list
+- **Where:** `sparkproof/verify.py:138` / `sparkproof/gpu/tdx.py:68` (MRTD is sliced but never read by any verifier).
+- **Verdict:** CONFIRMED.
+- **What:** Even with `--online` DCAP verification, nothing compares the quote's MRTD (guest measurement) — or RTMRs — to a pinned SparkProof-enclave measurement. A genuine, Intel-signed quote from *any* attacker-controlled TD passes.
+- **Failure scenario:** Attacker boots any TDX guest running arbitrary validation software, writes `tdx_report_data(nonce)` into the TSM inblob, reads back a legitimately-signed quote, and passes every TDX check. TDX then proves only "*some* measured VM chose this nonce", not "the SparkProof validator produced this verdict."
+- **Recommended fix:** Verify MRTD (+ RTMRs as appropriate) against a pinned allow-list of expected SparkProof-enclave measurements; treat missing/unknown MRTD as failure in production. Requires provisioning and publishing the known-good measurements — a policy decision.
+
+---
+
+## MEDIUM — verification-trust and anti-cheat semantics
+
+### SEC-4 (env exfiltration) — **FIXED in the hardening PR** (deny-list scrub)
+Listed here for completeness: untrusted candidate code previously ran with the full
+`os.environ`. Now scrubbed in `python_runner.scrubbed_subprocess_env`. A stricter
+allow-list (keep only PATH/CUDA_*/TRITON_*) is a possible follow-up but risks breaking
+Triton JIT and needs GPU-side validation.
+
+### CORR-3 — raw→verified consistency is set-based, ignores multiplicity
+- **Where:** `sparkproof/verify.py` (`verify_raw_to_verified_consistency`).
+- **Verdict:** CONFIRMED. **What:** Verified rows are checked as a *set* subset of passing raw rows, so a miner can duplicate one passing row N× to inflate `sample_count`.
+- **Recommended fix:** Compare passing-raw vs verified fingerprints as **multisets** (`collections.Counter` equality). Changes what the verifier accepts → trust review. (New tests in `test_verify.py` pin the current subset behavior so a multiset upgrade is a deliberate, tested change.)
+
+### SEC-5 — `request_sha256` is self-consistency only
+- **Where:** `sparkproof/teacher_request.py`. After rebind it is recomputed from a synthetic body that was never sent, so it proves integrity, not that a teacher call happened. Downgrade its claims in the reward path; real binding needs an escrowed gateway ledger or in-enclave transcript.
+
+### SEC-6 — anti-cheat torch-fallback detection is name-based
+- **Where:** `sparkproof/triton_dataset/anti_cheat.py:156`. `getattr`/`functools.partial`/bound-method routes to `torch.*` bypass `_call_name`, admitting torch-faked "kernels." Fix: walk all reachable `ast.Attribute`/`Name` against a torch denylist and flag indirection.
+
+### CORR-6 — `optimize_request_sha256` provenance mislabel
+- **Where:** `sparkproof/triton_dataset/multi_candidate.py`. When the optimize pass ran but did not win, the base/repair hash can be stored under the optimize key. Fix: only set `optimize_request_sha256` when the optimize candidate is actually selected; capture the opt hash explicitly. Touches provenance semantics.
+
+---
+
+## LOW — hardening and hygiene on the trust surface
+
+- **SEC-7** — timing nonce is embedded as a literal in the candidate's own temp source (`validator.py:89`); candidate can read `__file__` and forge the monitored-timing marker. Fix: run monitored `do_bench` in a parent process reading the result over a pipe.
+- **SEC-8** — NRAS measurement gate fails **open** when `measres` / `x-nvidia-overall-att-result` is absent (`token_verify.py:121`). Fix: require the claim present and in a positive allow-list in production (pair with a `test_token_verify` case asserting absence fails).
+- **QUAL-1 / QUAL-3 / QUAL-5** — the fenced-code extractor (feeds the attested `code_sha256`), the 12-field teacher-leaf payload (`sample_leaf_hash` vs `verified_sample_leaf_hash`), and `generate_with_repair`'s stamping paths are duplicated. Deduping them reduces the risk of the attested-code-≠-inspected-code / v1-covers-less-than-v2 drift, but each edits a tamper-evident boundary and must be verified byte-identical under a golden test → design review.
+
+---
+
+## Pipeline (throughput / determinism) — see `docs/PIPELINE_REDESIGN.md`
+
+**PIPE-3** (bounded concurrency) is high value but must preserve the Merkle root's
+trajectory-file-order determinism via a deterministic `task_id` re-sort before
+`write_bundle`. Tracked as Phase 2 of the redesign, behind `--concurrency` (default 1).

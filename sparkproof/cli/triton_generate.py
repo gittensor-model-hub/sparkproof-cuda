@@ -51,6 +51,11 @@ def _load_jsonl(path: Path) -> list[dict]:
     return rows
 
 
+# Adjudication statuses that are non-terminal: the task produced no verdict and
+# must be retried on --resume rather than counted as completed.
+TRANSIENT_ADJUDICATION_STATUSES = frozenset({"gateway_error"})
+
+
 def _gateway_error_row(prompt_record: dict, exc: Exception) -> dict:
     return {
         "task_id": prompt_record.get("task_id"),
@@ -169,10 +174,14 @@ def main(argv: list[str] | None = None) -> int:
         adjudication_checkpoint.unlink(missing_ok=True)
     trajectories: list[dict] = _load_jsonl(trajectory_checkpoint) if args.resume else []
     adjudication: list[dict] = _load_jsonl(adjudication_checkpoint) if args.resume else []
+    # A transient adjudication row (e.g. a gateway timeout) is NOT a terminal
+    # outcome: its task must be retried on --resume, not treated as done. Only
+    # rows without a transient status mark a task complete.
     completed_task_ids = {
         row.get("base_task_id") or row.get("task_id")
         for row in adjudication
-        if row.get("base_task_id") or row.get("task_id")
+        if (row.get("base_task_id") or row.get("task_id"))
+        and row.get("status") not in TRANSIENT_ADJUDICATION_STATUSES
     }
     evolved_tasks: list[dict] = []
     run_id = args.run_id or args.out.name
@@ -236,12 +245,16 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 step = _gateway_error_row(prompt_record, exc)
-            adjudication.append(step)
-            _append_jsonl(adjudication_checkpoint, step)
+            # Persist accepted trajectories BEFORE the adjudication row: the
+            # adjudication checkpoint is the --resume completion marker, so a
+            # crash between the two writes must not mark the task done while
+            # losing its verified rows.
             for item in step.get("results", []):
                 if item.get("status") == "accepted":
                     trajectories.append(item["trajectory"])
                     _append_jsonl(trajectory_checkpoint, item["trajectory"])
+            adjudication.append(step)
+            _append_jsonl(adjudication_checkpoint, step)
             continue
 
         try:
@@ -286,11 +299,15 @@ def main(argv: list[str] | None = None) -> int:
                 for c in all_candidates
             ],
         }
-        adjudication.append(adjudication_row)
-        _append_jsonl(adjudication_checkpoint, adjudication_row)
+        # Checkpoint the winning trajectory BEFORE the adjudication row, which is
+        # the --resume completion marker: a crash between the two writes must not
+        # mark the task done while dropping its verified winner.
         if winner is not None:
             trajectories.append(winner.record)
             _append_jsonl(trajectory_checkpoint, winner.record)
+        adjudication.append(adjudication_row)
+        _append_jsonl(adjudication_checkpoint, adjudication_row)
+        if winner is not None:
             if args.evolve_depth > 0:
                 evolved_tasks.extend(
                     evolve_verified_trajectory(winner.record, depth=args.evolve_depth, run_seed=run_seed)

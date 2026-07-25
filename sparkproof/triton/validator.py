@@ -8,6 +8,7 @@ import secrets
 from typing import Any
 
 from sparkproof.gpu.architecture import require_supported_gpu
+from sparkproof.hashing import sha256_hex
 from sparkproof.triton_dataset.adversarial_harness import run_adversarial_execution
 from sparkproof.triton_dataset.anti_cheat import analyze_anti_cheat
 from sparkproof.triton_dataset.ir_artifacts import capture_ir_artifacts
@@ -207,7 +208,7 @@ except Exception as e:
             "passed": passed,
             "triton_version": TRITON_VERSION,
             "stages": stages,
-            "code_sha256": __import__("hashlib").sha256(code.encode()).hexdigest(),
+            "code_sha256": sha256_hex(code.encode()),
         }
         if fail_reason:
             out["fail_reason"] = fail_reason

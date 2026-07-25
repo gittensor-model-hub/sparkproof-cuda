@@ -126,7 +126,9 @@ def verify_trajectories_v2(trajectories: list[dict[str, Any]], manifest: dict[st
             if not validation or not validation.get("passed"):
                 issues.append(f"trajectory[{i}]: missing sparkproof_validation.passed")
             leaves.append(verified_sample_leaf_hash(record))
-        except ValueError as e:
+        except (ValueError, KeyError, TypeError) as e:
+            # A malformed/adversarial row must fail closed (its leaf is skipped, so
+            # the Merkle root mismatches) — never crash the verifier.
             issues.append(f"trajectory[{i}]: {e}")
 
     root = merkle_root(leaves)
@@ -142,7 +144,12 @@ def verify_tdx_attestation(bundle_dir: Path, *, production: bool = True) -> list
     path = bundle_dir / "gpu_attestation.json"
     if not path.exists():
         return []
-    att = json.loads(path.read_text())
+    try:
+        att = json.loads(path.read_text())
+    except ValueError as e:
+        return [f"gpu_attestation.json is not valid JSON: {e}"]
+    if not isinstance(att, dict):
+        return ["gpu_attestation.json must be a JSON object"]
     if "tdx" not in att:
         return []  # legacy bundle predating TDX requirement
     tdx = att.get("tdx")
@@ -188,7 +195,12 @@ def verify_gpu_attestation(bundle_dir: Path, manifest: dict[str, Any]) -> list[s
     if not path.exists():
         issues.append("missing gpu_attestation.json (required for sparkproof-2)")
         return issues
-    att = json.loads(path.read_text())
+    try:
+        att = json.loads(path.read_text())
+    except ValueError as e:
+        return [f"gpu_attestation.json is not valid JSON: {e}"]
+    if not isinstance(att, dict):
+        return ["gpu_attestation.json must be a JSON object"]
     if not att.get("passed"):
         issues.append("gpu_attestation.passed is false")
     token_sha = att.get("token_sha256") or ""
@@ -231,11 +243,13 @@ def verify_trajectories(trajectories: list[dict[str, Any]], manifest: dict[str, 
         try:
             validate_provider_model(record["provider"], record["model"])
             validate_gateway_trajectory(record)
-        except ValueError as e:
+            if record["provider"] not in ALLOWED_MODELS:
+                issues.append(f"trajectory[{i}]: unsupported provider {record['provider']!r}")
+            leaves.append(sample_leaf_hash(record))
+        except (ValueError, KeyError, TypeError) as e:
+            # Fail closed on malformed rows: skip the leaf (root will mismatch)
+            # rather than crashing the verifier on adversarial input.
             issues.append(f"trajectory[{i}]: {e}")
-        if record["provider"] not in ALLOWED_MODELS:
-            issues.append(f"trajectory[{i}]: unsupported provider {record['provider']!r}")
-        leaves.append(sample_leaf_hash(record))
 
     root = merkle_root(leaves)
     if root != manifest.get("merkle_root"):
@@ -323,10 +337,10 @@ def verify_raw_to_verified_consistency(
                 "verified trajectories may have been modified after proving"
             )
 
+    # Hoisted out of the loop below: rebuilding this set per verified row was O(n^2).
+    passing_fps = {_trajectory_teacher_fingerprint(raw[idx]) for idx in passing_indices}
     for i, row in enumerate(verified):
-        if _trajectory_teacher_fingerprint(row) not in {
-            _trajectory_teacher_fingerprint(raw[idx]) for idx in passing_indices
-        }:
+        if _trajectory_teacher_fingerprint(row) not in passing_fps:
             issues.append(
                 f"verified trajectory[{i}] does not match any passing raw archive row — "
                 "miner may have injected or altered rows after validation"
@@ -343,8 +357,30 @@ def verify_bundle(bundle_dir: Path, *, require_gpu_attestation: bool = True, pro
     if not manifest_path.exists() or not trajectories_path.exists():
         raise FileNotFoundError("bundle must contain manifest.json and trajectories.jsonl")
 
-    manifest = _load_json(manifest_path)
-    trajectories = _load_trajectories(trajectories_path)
+    # Fail closed on malformed/adversarial JSON rather than crashing the verifier.
+    try:
+        manifest = _load_json(manifest_path)
+        trajectories = _load_trajectories(trajectories_path)
+    except ValueError as e:
+        return {
+            "verified": False,
+            "issues": [f"bundle contains invalid JSON: {e}"],
+            "sample_count": 0,
+            "merkle_root": None,
+            "gateway": None,
+            "manifest_version": None,
+            "gpu_attested": (bundle_dir / "gpu_attestation.json").exists(),
+        }
+    if not isinstance(manifest, dict):
+        return {
+            "verified": False,
+            "issues": ["manifest.json must be a JSON object"],
+            "sample_count": 0,
+            "merkle_root": None,
+            "gateway": None,
+            "manifest_version": None,
+            "gpu_attested": (bundle_dir / "gpu_attestation.json").exists(),
+        }
     strict_production = production if production is not None else require_gpu_attestation
     issues: list[str] = []
     issues.extend(verify_manifest_policy(manifest))
@@ -420,7 +456,9 @@ def verify_bundle(bundle_dir: Path, *, require_gpu_attestation: bool = True, pro
         for key in stable_keys:
             if recomputed_dict.get(key) != manifest.get(key):
                 issues.append(f"manifest.{key} mismatch on recomputation")
-    except ValueError as e:
+    except KeyError as e:
+        issues.append(f"manifest missing required key {e}")
+    except (ValueError, TypeError) as e:
         issues.append(str(e))
 
     if prompts_path.exists():

@@ -14,11 +14,12 @@ from sparkproof.triton.validator import TritonKernelValidator
 from sparkproof.triton_dataset.episodes import (
     assistant_content_from_record,
     build_episode,
+    make_turn,
     optimize_feedback_content,
     stamp_episode,
     validator_feedback_content,
-    _turn,
 )
+from sparkproof.triton_dataset.usage import output_token_count
 
 
 @dataclass(frozen=True)
@@ -109,7 +110,7 @@ def _speedup(validation: dict[str, Any]) -> float:
 
 
 def _assistant_episode_turn(record: dict[str, Any], validation: dict[str, Any], *, kind: str) -> dict[str, Any]:
-    return _turn(
+    return make_turn(
         role="assistant",
         kind=kind,
         content=assistant_content_from_record(record),
@@ -151,7 +152,7 @@ def generate_with_repair(
     last_validation: dict[str, Any] | None = None
     turns: list[dict[str, Any]] = []
     if record_episode:
-        turns.append(_turn(role="user", kind="task", content=prompt))
+        turns.append(make_turn(role="user", kind="task", content=prompt))
 
     for attempt in range(max_repairs + 1):
         record = generate_via_gateway(
@@ -199,7 +200,7 @@ def generate_with_repair(
                 )
                 opt_turn_index: int | None = None
                 if record_episode:
-                    turns.append(_turn(role="user", kind="optimize_feedback", content=opt_user))
+                    turns.append(make_turn(role="user", kind="optimize_feedback", content=opt_user))
                     opt_turn_index = len(turns) - 1
                 try:
                     opt_record = generate_via_gateway(
@@ -237,8 +238,7 @@ def generate_with_repair(
                         turns.append(_assistant_episode_turn(opt_record, opt_validation, kind="optimize"))
                     if opt_validation.get("passed"):
                         baseline = acceptance_score(validation)
-                        opt_usage = (opt_record.get("metadata") or {}).get("usage") or {}
-                        opt_tokens = int(opt_usage.get("completion_tokens") or opt_usage.get("output_tokens") or 0)
+                        opt_tokens = output_token_count((opt_record.get("metadata") or {}).get("usage"))
                         opt_score = acceptance_score(opt_validation, output_tokens=opt_tokens)
                         if opt_score >= baseline or _speedup(opt_validation) > _speedup(validation):
                             final_record = dict(opt_record)
@@ -290,7 +290,7 @@ def generate_with_repair(
                 or (final_record.get("metadata") or {}).get("usage")
                 or {}
             )
-            output_tokens = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
+            output_tokens = output_token_count(usage)
             score = acceptance_score(final_validation, output_tokens=output_tokens)
             return CandidateResult(
                 provider=provider,
@@ -304,7 +304,7 @@ def generate_with_repair(
             repairs += 1
             feedback = validator_feedback_content(validation)
             if record_episode:
-                turns.append(_turn(role="user", kind="validator_feedback", content=feedback))
+                turns.append(make_turn(role="user", kind="validator_feedback", content=feedback))
             # Gateway prompt keeps the compact repair form; episode user turn is richer.
             repair_user = _repair_prompt(record["response"], validation)
 

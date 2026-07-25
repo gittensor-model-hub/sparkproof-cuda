@@ -23,6 +23,53 @@ class PythonExecution:
         return self.stdout + self.stderr
 
 
+# The code executed here is untrusted teacher/miner-generated kernel source. Any
+# host environment variable whose name contains one of these fragments (or is an
+# exact match below) is stripped before exec so candidate code cannot read the
+# teacher-gateway API keys, HuggingFace tokens, or Bittensor wallet material out
+# of os.environ and exfiltrate them. Triton/CUDA/PyTorch runtime vars never match
+# these fragments, so a deny-list cannot break kernel compilation/execution.
+_SECRET_ENV_FRAGMENTS = (
+    "KEY",
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "PASSPHRASE",
+    "MNEMONIC",
+    "PRIVATE",
+    "CREDENTIAL",
+    "API_",
+)
+_SECRET_ENV_EXACT = frozenset(
+    {
+        "OPENROUTER_API_KEY",
+        "YUNWU_API_KEY",
+        "HF_TOKEN",
+        "HF_API_TOKEN",
+        "HUGGINGFACE_TOKEN",
+        "HUGGING_FACE_HUB_TOKEN",
+        "BT_WALLET_MNEMONIC",
+    }
+)
+
+
+def _is_secret_env_name(name: str) -> bool:
+    upper = name.upper()
+    if upper in _SECRET_ENV_EXACT:
+        return True
+    return any(fragment in upper for fragment in _SECRET_ENV_FRAGMENTS)
+
+
+def scrubbed_subprocess_env() -> dict[str, str]:
+    """Host environment with secret-bearing variables removed.
+
+    Used for every untrusted candidate execution so kernel code cannot read
+    API keys / wallet secrets from ``os.environ``.
+    """
+    return {k: v for k, v in os.environ.items() if not _is_secret_env_name(k)}
+
+
 def run_python_source(
     source: str,
     *,
@@ -35,7 +82,7 @@ def run_python_source(
         handle.write(source)
         tmpfile = Path(handle.name)
 
-    env = os.environ.copy()
+    env = scrubbed_subprocess_env()
     env["CUDA_VISIBLE_DEVICES"] = str(gpu_index)
     if env_overrides:
         env.update(env_overrides)
