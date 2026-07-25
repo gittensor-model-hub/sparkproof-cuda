@@ -9,6 +9,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-07-25
+
+Security-hardening release from a whole-project audit. Production dataset acceptance now
+requires real cryptographic attestation — an NVIDIA NRAS signature **and** an Intel-TDX-DCAP-verified
+quote bound to an allow-listed SparkProof-enclave MRTD — and the verifier fails closed on
+malformed/adversarial bundles. Untrusted teacher/miner kernel code runs with host secrets scrubbed,
+anti-cheat catches torch-fallback indirection, generation is more robust (resume/retry/checkpoint),
+and the tamper-evident hash boundaries are de-duplicated behind byte-identical golden tests.
+
+> **⚠️ Breaking (publish/release path):** `run_release_gate` / `sparkproof-publish-dataset` now fail
+> closed unless strict attestation passes. Install `dcap-qvl` and provision the MRTD allow-list
+> (`SPARKPROOF_TDX_MRTD_ALLOWLIST` env or `policies/tdx_mrtd_allowlist.json`) before publishing;
+> until then the gate rejects all bundles by design. The cheap offline `sparkproof-verify` /
+> `verify_bundle` are unchanged — CPU-only verification still works.
+
+`generator_version` remains **0.3.0** (bundle format unchanged); package release `0.2.0`.
+
 ### Added
 - **Multi-turn training episodes** (fail → critique → fix → optimize → accept):
   `generate_with_repair` records a `metadata.episode` (`sparkproof-episode-v1`) with
