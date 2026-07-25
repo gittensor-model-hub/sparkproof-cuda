@@ -31,6 +31,9 @@ def default_system(gpu_architecture: str = ARCH_BLACKWELL) -> str:
     return (
         f"You are a Triton 3.7.1 GPU kernel expert for {sm_label(gpu_architecture)}. "
         "Write complete runnable Python with @triton.jit, launcher, and torch.allclose test. "
+        "Write PORTABLE code: never add device / compute-capability / SM / architecture "
+        "assertions or guards in the kernel or test — SparkProof attests the GPU separately and "
+        "the code must run on whatever validation GPU executes it. "
         "Always end with print(\"SPARKPROOF_TRITON_PASS\") after tests pass."
     )
 

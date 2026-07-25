@@ -314,3 +314,23 @@ def test_optimize_ran_but_base_won_is_not_labeled_optimize(monkeypatch):
     # ...but the base (repaired) kernel won, so the prior hash is a repair hash.
     assert "repair_request_sha256" in meta
     assert "optimize_request_sha256" not in meta
+
+
+def test_prompts_discourage_arch_guards_and_validator_hacks():
+    """Generation + repair prompts must steer teachers to portable code and root-cause fixes."""
+    from sparkproof.triton_dataset.build_prompts import default_system
+    from sparkproof.triton_dataset.multi_candidate import _repair_prompt
+
+    sysm = default_system().lower()
+    assert "portable" in sysm
+    assert "assert" in sysm and ("compute-capability" in sysm or "architecture" in sysm or "sm" in sysm)
+
+    feedback = validator_feedback_content(
+        {"fail_reason": "compile_execute_failed", "stages": {"compile_execute": {"output_tail": "found SM120"}}}
+    ).lower()
+    assert "root cause" in feedback
+    assert "do not pass by" in feedback and "assertion" in feedback
+
+    repair = _repair_prompt("```python\nassert torch.cuda.get_device_capability()==(9,0)\n```",
+                            {"fail_reason": "compile_execute_failed", "stages": {}}).lower()
+    assert "root cause" in repair and "do not pass by" in repair

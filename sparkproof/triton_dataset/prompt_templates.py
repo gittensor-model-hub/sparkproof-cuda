@@ -17,6 +17,7 @@ DESIGN_SECTION = """## Design
 IMPLEMENTATION_SECTION = """## Implementation
 - Provide a complete runnable Python file: imports, kernel(s), launcher, and self-test
 - Avoid PyTorch compute fallbacks (no torch.matmul/softmax/etc. in the launcher path)
+- Write portable code: do NOT assert on device compute capability / SM / architecture — the kernel must run on the validation GPU as-is
 - Instantiate adversarial test shapes (e.g. M=127, N=1003, K=6143) and both fp32/fp16 inputs
 - End the self-test with print("SPARKPROOF_TRITON_PASS") after torch.allclose passes"""
 

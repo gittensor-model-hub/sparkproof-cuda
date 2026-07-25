@@ -35,8 +35,10 @@ def validator_feedback_content(validation: dict[str, Any]) -> str:
         "[sparkproof-validator]",
         f"Status: FAILED ({fail})",
         "Your previous answer did not pass hardware validation.",
-        "Diagnose the root cause, then return a complete corrected runnable Python",
-        "kernel + launcher + torch.allclose test.",
+        "Diagnose the root cause and fix the actual kernel/test logic. Do NOT pass by",
+        "deleting device/architecture/SM assertions, weakening the torch.allclose test,",
+        "or loosening tolerances — keep the correctness check as strict as before.",
+        "Return a complete corrected runnable Python kernel + launcher + torch.allclose test.",
     ]
     if tail:
         lines.extend(["", "Trace tail:", tail])
