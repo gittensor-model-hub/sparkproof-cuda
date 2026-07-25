@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Probe yunwu gpt-5.6-sol reasoning shapes (SparkProof request format)."""
+"""Probe yunwu kimi-k3 reasoning shapes (SparkProof request format)."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def probe(name: str, prompt: str, *, max_tokens: int) -> None:
 
     body = build_chat_body(
         gateway=GATEWAY_YUNWU,
-        provider="openai",
+        provider="moonshot",
         prompt=prompt,
         system=None,
         max_tokens=max_tokens,

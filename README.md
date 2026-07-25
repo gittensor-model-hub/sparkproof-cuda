@@ -28,8 +28,8 @@ any CPU host.
 
 | Gateway | Base URL | Env key | Model slugs |
 |---|---|---|---|
-| **openrouter** (default) | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `anthropic/claude-fable-5`, `openai/gpt-5.6-sol` |
-| **yunwu** | `https://yunwu.ai/v1` | `YUNWU_API_KEY` | `claude-fable-5`, `gpt-5.6-sol` (same teachers as OpenRouter; see [yunwu docs](https://yunwu.apifox.cn/)) |
+| **openrouter** (default) | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `anthropic/claude-fable-5`, `moonshotai/kimi-k3` |
+| **yunwu** | `https://yunwu.ai/v1` | `YUNWU_API_KEY` | `claude-fable-5`, `kimi-k3` (same teachers as OpenRouter; see [yunwu docs](https://yunwu.apifox.cn/)) |
 
 Set `SPARKPROOF_GATEWAY=yunwu` or pass `--gateway yunwu` to `sparkproof-generate` / `miner_run.sh`.
 
@@ -113,7 +113,7 @@ scripts/build_next_round.sh --bundle bundles/run-001 --out prompts/round-2.jsonl
 uv run sparkproof-publish-dataset --bundle bundles/run-001 --repo-id your-org/dataset --release-gate
 ```
 
-Multi-candidate uses **yunwu/openrouter** gateways (Fable 5 + GPT 5.6 xhigh), not raw OpenAI/Anthropic SDKs.
+Multi-candidate uses **yunwu/openrouter** gateways (Fable 5 + Kimi K3 xhigh), not raw provider SDKs.
 
 `sparkproof-publish-dataset` uploads the dataset rows **and** the bundle's proof
 artifacts (`manifest.json`, `dataset_manifest.json`, `gpu_attestation.json`,
@@ -187,17 +187,17 @@ hardware or live teacher API calls:
 
 | Check | What it proves |
 |---|---|
-| `provider` + `model` | Only `claude-fable-5` (Anthropic) and `gpt-5.6` / `gpt-5.6-sol` (OpenAI) |
+| `provider` + `model` | Only `claude-fable-5` (Anthropic) and `kimi-k3` (Moonshot) |
 | `gateway` + `gateway_model` | Call went through **OpenRouter** or **yunwu** with pinned slugs |
 | `request_sha256` | The committed request body matches the pinned call: model slug + `reasoning.effort=xhigh` + prompt/settings |
-| `metadata.gateway_response_model` (yunwu) | Response model slug is also pinned (`claude-fable-5`, `gpt-5.6-sol`, or `gpt-5.6`) |
+| `metadata.gateway_response_model` (yunwu) | Response model slug is also pinned (`claude-fable-5` or `kimi-k3`) |
 | raw → verified consistency | Miner cannot swap `trajectories.jsonl` after GPU attestation / release gate |
 | `gpu_attestation` nonce | Attestation is bound to `trajectories_raw.jsonl`, not a different dataset |
 
 **Offline verify means:** the miner recorded the exact pinned teacher slugs
-(`claude-fable-5` + `gpt-5.6-sol`) via an approved gateway at `xhigh` reasoning, and did
+(`claude-fable-5` + `kimi-k3`) via an approved gateway at `xhigh` reasoning, and did
 not tamper with the bundle after proving. It is **not** a live cryptographic proof that
-OpenAI/Anthropic actually served those models on every call — only that the committed JSON,
+Moonshot/Anthropic actually served those models on every call — only that the committed JSON,
 request fingerprint, and attestation binding are internally consistent.
 
 ### Offline vs online
@@ -210,7 +210,7 @@ request fingerprint, and attestation binding are internally consistent.
 
 For **yunwu** bundles there is currently no external teacher ledger re-check; offline trust
 rests on stored gateway metadata, `request_sha256`, and post-prove tamper detection. A
-dishonest relay could theoretically echo `gpt-5.6-sol` while serving a cheaper model;
+dishonest relay could theoretically echo `kimi-k3` while serving a cheaper model;
 swapping rows to another model (e.g. `gpt-4o-mini`) is caught by policy + raw/verified
 consistency checks.
 
@@ -292,9 +292,9 @@ Request inspectable engineering rationale rather than private chain-of-thinking.
 teacher response explains decomposition/grid, tile selection, pointer and stride equations,
 masking, accumulation precision, expected bottleneck, implementation, and validation.
 
-When GPT 5.6 Sol wins best-of-N but only returns **encrypted** reasoning, SparkProof
-recovers a train-able CoT via Claude Fable 5: re-solve (hinted by Sol's verified kernel) +
-GPU re-validation first; if that fails, explain Sol's gold answer and keep Sol's response
+When the Kimi K3 winner ever lacks a usable CoT, SparkProof
+recovers a train-able CoT via Claude Fable 5: re-solve (hinted by the winner's verified kernel) +
+GPU re-validation first; if that fails, explain the winner's gold answer and keep its response
 with Fable's plaintext rationale. Provenance is recorded under `metadata.cot_recovery`.
 
 Debugging prompts must contain the **actual** error produced by running the broken kernel:
@@ -402,7 +402,7 @@ legal and terms-of-service gate that applies to every published bundle.
 
 **If you generate or publish a dataset, you alone are responsible for complying with
 every model provider and gateway terms of service that applies to your run** — OpenRouter,
-yunwu, Anthropic, OpenAI, and any upstream model vendor your route touches. SparkProof
+yunwu, Anthropic, Moonshot, and any upstream model vendor your route touches. SparkProof
 only records what your API key returns; it does not grant you rights to train on,
 redistribute, or monetize those outputs.
 

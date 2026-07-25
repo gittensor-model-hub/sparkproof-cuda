@@ -1,16 +1,17 @@
-"""Recover train-able CoT when GPT 5.6 Sol wins with encrypted/empty reasoning.
+"""Recover train-able CoT when the second teacher wins with encrypted/empty reasoning.
 
-GPT Sol often returns only encrypted ``reasoning_details``, which cannot be used
-for distillation. Best practice for SparkProof datasets:
+The non-Anthropic teacher (Kimi K3) usually returns plaintext reasoning, but if a
+winner ever exposes only encrypted/empty ``reasoning_details`` it cannot be used for
+distillation. Best practice for SparkProof datasets:
 
-1. **Re-solve** with Claude Fable 5, hinted by Sol's verified kernel, then
+1. **Re-solve** with Claude Fable 5, hinted by the winner's verified kernel, then
    re-validate on GPU. If Fable passes with plaintext reasoning, prefer that
    trajectory for SFT.
 2. **Explain fallback**: if re-solve fails, ask Fable for engineering rationale
-   while keeping Sol's verified response as the gold answer, and attach Fable's
-   plaintext CoT under ``reasoning`` (with honest provenance metadata).
+   while keeping the winner's verified response as the gold answer, and attach
+   Fable's plaintext CoT under ``reasoning`` (with honest provenance metadata).
 
-This does **not** decrypt Sol's private CoT — it produces a Fable-authored
+This does **not** invent the winner's private CoT — it produces a Fable-authored
 inspectable rationale suitable for student training.
 """
 
@@ -122,14 +123,14 @@ def _stamp_cot_meta(
     *,
     mode: str,
     cot_record: dict[str, Any],
-    sol_provider: str,
+    winner_provider: str,
 ) -> dict[str, Any]:
     stamped = dict(record)
     meta = dict(stamped.get("metadata") or {})
     meta["cot_recovery"] = mode
     meta["cot_provider"] = cot_record.get("provider") or COT_PROVIDER
     meta["cot_model"] = cot_record.get("model")
-    meta["sol_winner_provider"] = sol_provider
+    meta["winner_provider"] = winner_provider
     if cot_record.get("request_sha256") and "cot_request_sha256" not in meta:
         meta["cot_request_sha256"] = cot_record["request_sha256"]
     if cot_record.get("response_sha256"):
@@ -138,7 +139,7 @@ def _stamp_cot_meta(
     return stamped
 
 
-def recover_openai_winner_cot(
+def recover_moonshot_winner_cot(
     winner: Any,
     *,
     gateway: str,
@@ -152,7 +153,7 @@ def recover_openai_winner_cot(
     strict_validate: bool,
     capture_ir: bool,
 ) -> Any:
-    """If an OpenAI winner lacks usable CoT, recover via Fable re-solve / explain.
+    """If the Moonshot (Kimi K3) winner lacks usable CoT, recover via Fable re-solve / explain.
 
     Returns a ``CandidateResult`` (imported lazily to avoid import cycles).
     """
@@ -163,7 +164,7 @@ def recover_openai_winner_cot(
         extract_code,
     )
 
-    if winner.provider != "openai":
+    if winner.provider != "moonshot":
         return winner
     if has_usable_training_reasoning(winner.record.get("reasoning")):
         normalized = normalize_training_reasoning(winner.record.get("reasoning"))
@@ -184,7 +185,7 @@ def recover_openai_winner_cot(
     if not verified_code.strip():
         return winner
 
-    # --- 1) Re-solve with Fable, hinted by Sol's verified kernel ----------------
+    # --- 1) Re-solve with Fable, hinted by the winner's verified kernel ----------------
     resolve_record = generate_via_gateway(
         gateway=gateway,
         api_key=api_key,
@@ -223,7 +224,7 @@ def recover_openai_winner_cot(
             resolve_record,
             mode="fable_resolve",
             cot_record=resolve_record,
-            sol_provider="openai",
+            winner_provider="moonshot",
         )
         stamped["reasoning"] = resolve_reasoning
         stamped["sparkproof_validation"] = resolve_validation
@@ -239,7 +240,7 @@ def recover_openai_winner_cot(
             score=max(score, winner.score),
         )
 
-    # --- 2) Explain fallback: keep Sol gold answer, attach Fable rationale ------
+    # --- 2) Explain fallback: keep the winner's gold answer, attach Fable rationale ------
     explain_record = generate_via_gateway(
         gateway=gateway,
         api_key=api_key,
@@ -275,7 +276,7 @@ def recover_openai_winner_cot(
         winner.record,
         mode="fable_explain",
         cot_record=explain_record,
-        sol_provider="openai",
+        winner_provider="moonshot",
     )
     stamped = rebind_leaf_prompt(
         stamped,

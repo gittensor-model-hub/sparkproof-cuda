@@ -454,16 +454,16 @@ def generate_best_of_n(
     winners.sort(key=lambda c: c.score, reverse=True)
     winner = winners[0] if winners else None
 
-    # When GPT Sol wins with encrypted/empty CoT, recover a train-able Fable
-    # rationale (re-solve + validate, else explain + keep Sol gold answer).
+    # When the Moonshot (Kimi K3) winner lacks a usable CoT, recover a train-able
+    # Fable rationale (re-solve + validate, else explain + keep the winner's answer).
     if winner is not None and recover_training_cot:
-        from sparkproof.triton_dataset.training_cot import recover_openai_winner_cot
+        from sparkproof.triton_dataset.training_cot import recover_moonshot_winner_cot
 
         # Best-effort: the winner already passed hardware validation. If CoT
         # recovery's extra teacher calls fail transiently, keep the verified
         # winner (with its encrypted/empty reasoning) rather than losing it.
         try:
-            winner = recover_openai_winner_cot(
+            winner = recover_moonshot_winner_cot(
                 winner,
                 gateway=gateway,
                 api_key=api_key,
@@ -496,7 +496,7 @@ def generate_best_candidate(
     """Orchestrator-friendly wrapper around best-of-N generation."""
     gateway = _client_value(client, "gateway")
     api_key = _client_value(client, "api_key")
-    providers = _client_value(client, "providers", ["anthropic", "openai"])
+    providers = _client_value(client, "providers", ["anthropic", "moonshot"])
     gpu_index = _client_value(client, "gpu_index", 0)
     max_tokens = _client_value(client, "max_tokens", 4096)
     max_repairs = _client_value(client, "max_repairs", 2)

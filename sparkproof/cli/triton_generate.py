@@ -73,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--prompts", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--gateway", choices=sorted(ALLOWED_GATEWAYS), default=None)
-    parser.add_argument("--provider", dest="providers", action="append", choices=["anthropic", "openai"])
+    parser.add_argument("--provider", dest="providers", action="append", choices=["anthropic", "moonshot"])
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument(
         "--source",
@@ -165,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"generated run seed (persist to replay this run): {run_seed}", file=sys.stderr)
     gateway = args.gateway or default_gateway()
     api_key = resolve_api_key(gateway)
-    providers = args.providers or ["anthropic", "openai"]
+    providers = args.providers or ["anthropic", "moonshot"]
 
     trajectory_checkpoint = args.out / "generation_checkpoint.jsonl"
     adjudication_checkpoint = args.out / "generation_adjudication.jsonl"

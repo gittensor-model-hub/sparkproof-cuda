@@ -4,8 +4,8 @@ SparkProof is the **dataset provenance** companion to [SparkDistill](https://git
 
 ## Principles
 
-- **OpenRouter or yunwu.ai.** Production bundles must route teacher calls through an approved gateway (`gateway: openrouter` or `gateway: yunwu`). Direct Anthropic/OpenAI API calls are rejected at verification.
-- **Pinned teachers.** Only Fable 5 (`anthropic/claude-fable-5`) and GPT 5.6 Sol (`openai/gpt-5.6-sol`), both with **`reasoning.effort: xhigh`** — see `sparkproof/policy.py`.
+- **OpenRouter or yunwu.ai.** Production bundles must route teacher calls through an approved gateway (`gateway: openrouter` or `gateway: yunwu`). Direct Anthropic/Moonshot API calls are rejected at verification.
+- **Pinned teachers.** Only Fable 5 (`anthropic/claude-fable-5`) and Kimi K3 (`moonshotai/kimi-k3`), both with **`reasoning.effort: xhigh`** — see `sparkproof/policy.py`.
 - **Blackwell CC only.** Production runs on RTX PRO 6000 Blackwell CC VM — OpenRouter generation + Triton prove + GPU attestation. No Polaris.
 - **Policy stays in sync.** Teacher slugs and logical models must match `SparkDistill/teacher/providers.py`.
 
@@ -35,7 +35,7 @@ If you change verification rules or the OpenRouter request policy, run the full 
 
 1. **OpenRouter terms** — Your use of `OPENROUTER_API_KEY`, including storing and reusing model outputs, must comply with [OpenRouter's terms](https://openrouter.ai/terms) and acceptable-use policies as they apply to your account and jurisdiction.
 
-2. **Upstream provider terms** — Routes through OpenRouter still invoke upstream models (Anthropic, OpenAI). Before using teacher outputs to train, fine-tune, or distill another model (including Qwen3.5-4B or any competing foundation model), confirm that the applicable provider terms permit that use. Restrictions vary by provider, product, and account type.
+2. **Upstream provider terms** — Routes through OpenRouter still invoke upstream models (Anthropic, Moonshot). Before using teacher outputs to train, fine-tune, or distill another model (including Qwen3.5-4B or any competing foundation model), confirm that the applicable provider terms permit that use. Restrictions vary by provider, product, and account type.
 
 3. **Prompt and data rights** — Use only prompts and source material you own, created for this purpose, or are explicitly licensed to use for model training. Do not include:
    - private customer or user chats without documented consent;
@@ -50,7 +50,7 @@ If you change verification rules or the OpenRouter request policy, run the full 
 
 **Maintainers and contributors to this repository provide software as-is.** They are **not** responsible for:
 
-- your compliance with OpenRouter, Anthropic, OpenAI, or other third-party terms;
+- your compliance with OpenRouter, Anthropic, Moonshot, or other third-party terms;
 - whether your dataset is lawful to collect, train on, or publish;
 - licensing disputes, copyright claims, or regulatory exposure arising from your bundles;
 - downstream use of your data by miners, evaluators, or third parties.

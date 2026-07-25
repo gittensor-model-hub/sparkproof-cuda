@@ -40,9 +40,9 @@ def main(argv: list[str] | None = None) -> int:
         "--provider",
         dest="providers",
         action="append",
-        choices=["anthropic", "openai"],
+        choices=["anthropic", "moonshot"],
         default=None,
-        help="teacher providers (default: both Fable 5 xhigh + GPT 5.6 Sol xhigh)",
+        help="teacher providers (default: both Fable 5 xhigh + Kimi K3 xhigh)",
     )
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--max-tokens", type=int, default=2048)
@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     _load_env()
     gateway = args.gateway or default_gateway()
     api_key = resolve_api_key(gateway)
-    providers = args.providers or ["anthropic", "openai"]
+    providers = args.providers or ["anthropic", "moonshot"]
 
     trajectories, prompts_sha256, gen_config, gateway_name = generate_trajectories(
         prompts_path=args.prompts,

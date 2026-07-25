@@ -153,7 +153,7 @@ def generate_via_gateway(
     reasoning = message.get("reasoning") or message.get("reasoning_content")
     if not reasoning and message.get("reasoning_details"):
         # Prefer plaintext reasoning.text / summary; never persist encrypted-only
-        # blobs as training CoT (GPT 5.6 Sol often returns encrypted details).
+        # blobs as training CoT (some teachers can return encrypted details).
         from sparkproof.triton_dataset.training_cot import extract_plaintext_reasoning_details
 
         reasoning = extract_plaintext_reasoning_details(message["reasoning_details"])

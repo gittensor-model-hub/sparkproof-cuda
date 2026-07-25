@@ -61,7 +61,7 @@ def test_verify_gpu_attestation_flags_swapped_trajectories_raw(tmp_path: Path):
     )
     # trajectories_raw.jsonl written AFTER attestation, with different content than
     # what the nonce was bound to — must be flagged, not silently accepted.
-    swapped = [make_trajectory("openai", "gpt-5.6")]
+    swapped = [make_trajectory("moonshot", "kimi-k3")]
     (tmp_path / "trajectories_raw.jsonl").write_text(json.dumps(swapped[0]) + "\n")
 
     issues = verify_gpu_attestation(tmp_path, manifest)
@@ -69,7 +69,7 @@ def test_verify_gpu_attestation_flags_swapped_trajectories_raw(tmp_path: Path):
 
 
 def test_verify_local_bundle_with_allow_unattested(tmp_path: Path):
-    trajectories = [make_trajectory("anthropic", "claude-fable-5"), make_trajectory("openai", "gpt-5.6")]
+    trajectories = [make_trajectory("anthropic", "claude-fable-5"), make_trajectory("moonshot", "kimi-k3")]
     prompts = tmp_path / "prompts.jsonl"
     prompts.write_text(json.dumps({"prompt": "2+2?"}) + "\n")
     prompts_sha256 = sha256_file(str(prompts))
@@ -88,7 +88,7 @@ def test_verify_local_bundle_with_allow_unattested(tmp_path: Path):
 
 
 def test_verify_rejects_wrong_model(tmp_path: Path):
-    trajectories = [make_trajectory("openai", "gpt-5")]
+    trajectories = [make_trajectory("moonshot", "gpt-5")]
     manifest = {
         "version": "sparkproof-1",
         "generator_version": "0.2.0",
@@ -286,7 +286,7 @@ def test_raw_to_verified_flags_injected_row(tmp_path: Path):
     """A verified row with no matching passing raw row is post-proof injection."""
     raw = [
         _verified_v2("anthropic", "claude-fable-5", prompt="task-a"),
-        _verified_v2("openai", "gpt-5.6-sol", prompt="task-b"),
+        _verified_v2("moonshot", "kimi-k3", prompt="task-b"),
     ]
     (tmp_path / "trajectories_raw.jsonl").write_text("".join(json.dumps(r) + "\n" for r in raw))
     reports = [{"index": 0, "validation": {"passed": True}}, {"index": 1, "validation": {"passed": True}}]
@@ -306,7 +306,7 @@ def test_raw_to_verified_flags_dropped_passing_row(tmp_path: Path):
     """A passing raw row missing from the verified set is flagged (silent drop / swap)."""
     raw = [
         _verified_v2("anthropic", "claude-fable-5", prompt="task-a"),
-        _verified_v2("openai", "gpt-5.6-sol", prompt="task-b"),
+        _verified_v2("moonshot", "kimi-k3", prompt="task-b"),
     ]
     (tmp_path / "trajectories_raw.jsonl").write_text("".join(json.dumps(r) + "\n" for r in raw))
     reports = [{"index": 0, "validation": {"passed": True}}, {"index": 1, "validation": {"passed": True}}]
@@ -321,7 +321,7 @@ def test_raw_to_verified_flags_row_count_inflation(tmp_path: Path):
     """CORR-3: duplicating one passing row N times must be rejected as inflation."""
     raw = [
         _verified_v2("anthropic", "claude-fable-5", prompt="task-a"),
-        _verified_v2("openai", "gpt-5.6-sol", prompt="task-b"),
+        _verified_v2("moonshot", "kimi-k3", prompt="task-b"),
     ]
     (tmp_path / "trajectories_raw.jsonl").write_text("".join(json.dumps(r) + "\n" for r in raw))
     reports = [{"index": 0, "validation": {"passed": True}}, {"index": 1, "validation": {"passed": True}}]

@@ -1,4 +1,4 @@
-"""Tests for Sol→Fable training-CoT recovery."""
+"""Tests for Kimi K3 -> Fable training-CoT recovery."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from sparkproof.triton_dataset.multi_candidate import CandidateResult, generate_
 from sparkproof.triton_dataset.training_cot import (
     has_usable_training_reasoning,
     normalize_training_reasoning,
-    recover_openai_winner_cot,
+    recover_moonshot_winner_cot,
 )
 from tests.conftest_helpers import gateway_record_from_prompt, gateway_trajectory_fields
 
@@ -61,8 +61,8 @@ def test_sft_export_skips_encrypted_reasoning_json():
         {
             "prompt": "write add kernel",
             "response": SOL_KERNEL,
-            "provider": "openai",
-            "model": "gpt-5.6",
+            "provider": "moonshot",
+            "model": "kimi-k3",
             "reasoning": ENCRYPTED_DETAILS,
             "sparkproof_validation": {"passed": True},
             "metadata": {"prompt_meta": {"prompt": "write add kernel", "task_id": "t1"}},
@@ -104,20 +104,20 @@ def test_recover_fable_resolve_replaces_sol_winner(monkeypatch):
     )
 
     sol_winner = CandidateResult(
-        provider="openai",
+        provider="moonshot",
         record={
             "prompt": "write add kernel",
             "response": SOL_KERNEL,
-            "model": "gpt-5.6",
+            "model": "kimi-k3",
             "reasoning": ENCRYPTED_DETAILS,
             "metadata": {"prompt_meta": {"prompt": "write add kernel", "task_id": "t1"}},
-            **gateway_trajectory_fields("openai"),
+            **gateway_trajectory_fields("moonshot"),
         },
         validation={"passed": True, "stages": {}},
         repairs_used=0,
         score=110.0,
     )
-    recovered = recover_openai_winner_cot(
+    recovered = recover_moonshot_winner_cot(
         sol_winner,
         gateway="openrouter",
         api_key="key",
@@ -187,21 +187,21 @@ def test_recover_fable_explain_keeps_sol_code_when_resolve_fails(monkeypatch):
     )
 
     sol_winner = CandidateResult(
-        provider="openai",
+        provider="moonshot",
         record={
             "prompt": "write add kernel",
             "response": SOL_KERNEL,
-            "model": "gpt-5.6",
+            "model": "kimi-k3",
             "reasoning": ENCRYPTED_DETAILS,
             "metadata": {"prompt_meta": {"prompt": "write add kernel"}},
             "sparkproof_validation": {"passed": True},
-            **gateway_trajectory_fields("openai", gateway="yunwu"),
+            **gateway_trajectory_fields("moonshot", gateway="yunwu"),
         },
         validation={"passed": True, "stages": {}},
         repairs_used=0,
         score=110.0,
     )
-    recovered = recover_openai_winner_cot(
+    recovered = recover_moonshot_winner_cot(
         sol_winner,
         gateway="yunwu",
         api_key="key",
@@ -215,7 +215,7 @@ def test_recover_fable_explain_keeps_sol_code_when_resolve_fails(monkeypatch):
         capture_ir=False,
     )
     assert calls == ["resolve", "explain"]
-    assert recovered.provider == "openai"
+    assert recovered.provider == "moonshot"
     assert recovered.record["response"] == SOL_KERNEL
     assert recovered.record["metadata"]["cot_recovery"] == "fable_explain"
     assert recovered.record["metadata"]["cot_provider"] == "anthropic"
@@ -228,7 +228,7 @@ def test_recover_fable_explain_keeps_sol_code_when_resolve_fails(monkeypatch):
 
 def test_generate_best_of_n_recovers_cot_when_sol_wins(monkeypatch):
     def fake_generate(*, provider, prompt, gateway="openrouter", max_tokens=2048, temperature=0.7, system=None, **kwargs):
-        if provider == "openai":
+        if provider == "moonshot":
             return gateway_record_from_prompt(
                 gateway=gateway,
                 provider=provider,
@@ -236,7 +236,7 @@ def test_generate_best_of_n_recovers_cot_when_sol_wins(monkeypatch):
                 system=system,
                 max_tokens=max_tokens,
                 temperature=temperature,
-                model="gpt-5.6",
+                model="kimi-k3",
                 response=SOL_KERNEL,
                 reasoning=ENCRYPTED_DETAILS,
                 metadata={"usage": {"completion_tokens": 10}},
@@ -290,7 +290,7 @@ def test_generate_best_of_n_recovers_cot_when_sol_wins(monkeypatch):
         gateway="openrouter",
         api_key="key",
         prompt_record={"task_id": "t1", "prompt": "original task", "source": "torch_op"},
-        providers=["anthropic", "openai"],
+        providers=["anthropic", "moonshot"],
         validator=FakeValidator(),
     )
     assert len(candidates) == 2
@@ -301,10 +301,10 @@ def test_generate_best_of_n_recovers_cot_when_sol_wins(monkeypatch):
 
 
 def test_generate_best_of_n_keeps_winner_when_cot_recovery_fails(monkeypatch):
-    """A transient CoT-recovery failure must not discard the verified Sol winner."""
+    """A transient CoT-recovery failure must not discard the verified Moonshot winner."""
 
     def fake_generate(*, provider, prompt, gateway="openrouter", max_tokens=2048, temperature=0.7, system=None, **kwargs):
-        if provider == "openai":
+        if provider == "moonshot":
             return gateway_record_from_prompt(
                 gateway=gateway,
                 provider=provider,
@@ -312,7 +312,7 @@ def test_generate_best_of_n_keeps_winner_when_cot_recovery_fails(monkeypatch):
                 system=system,
                 max_tokens=max_tokens,
                 temperature=temperature,
-                model="gpt-5.6",
+                model="kimi-k3",
                 response=SOL_KERNEL,
                 reasoning=ENCRYPTED_DETAILS,
                 metadata={"usage": {"completion_tokens": 10}},
@@ -320,7 +320,7 @@ def test_generate_best_of_n_keeps_winner_when_cot_recovery_fails(monkeypatch):
         # Fable CoT-recovery calls (re-solve / explain) fail transiently.
         if "Reference verified" in prompt or "VERIFIED correct" in prompt:
             raise GatewayTransientError("yunwu read timeout during CoT recovery")
-        # anthropic base attempt fails, so Sol is the sole verified winner.
+        # anthropic base attempt fails, so Moonshot is the sole verified winner.
         return gateway_record_from_prompt(
             gateway=gateway,
             provider=provider,
@@ -357,14 +357,14 @@ def test_generate_best_of_n_keeps_winner_when_cot_recovery_fails(monkeypatch):
         gateway="openrouter",
         api_key="key",
         prompt_record={"task_id": "t1", "prompt": "original task", "source": "torch_op"},
-        providers=["anthropic", "openai"],
+        providers=["anthropic", "moonshot"],
         validator=FakeValidator(),
     )
 
     assert len(candidates) == 2
-    # The verified Sol winner survives the failed recovery, unchanged.
+    # The verified Moonshot winner survives the failed recovery, unchanged.
     assert winner is not None
-    assert winner.provider == "openai"
+    assert winner.provider == "moonshot"
     assert winner.validation.get("passed") is True
     assert "SPARKPROOF_TRITON_PASS" in winner.record["response"]
     # No half-applied recovery metadata was stamped onto the winner.

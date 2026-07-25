@@ -173,7 +173,7 @@ def test_nras_signature_flags_swapped_raw_archive(tmp_path, keypair):
     bundle = _attested_bundle(tmp_path, private)
     # Swap the raw archive after attestation → recomputed nonce no longer matches eat_nonce.
     (bundle / "trajectories_raw.jsonl").write_text(
-        json.dumps(make_trajectory("openai", "gpt-5.6-sol", prompt="different")) + "\n"
+        json.dumps(make_trajectory("moonshot", "kimi-k3", prompt="different")) + "\n"
     )
     manifest = json.loads((bundle / "manifest.json").read_text())
     issues = verify_attestation_signature(bundle, manifest, jwk_client=_StaticJwkClient(public))

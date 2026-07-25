@@ -121,7 +121,7 @@ def _openrouter_record(generation_id="gen-abc", model="anthropic/claude-fable-5"
 
 def test_openrouter_ledger_model_mismatch_is_flagged():
     def fetch(generation_id, api_key):
-        return {"data": {"id": generation_id, "model": "openai/gpt-4o-mini"}}
+        return {"data": {"id": generation_id, "model": "moonshot/gpt-4o-mini"}}
 
     issues = verify_openrouter_generations([_openrouter_record()], api_key="k", fetch=fetch)
     assert any("ledger says model" in issue for issue in issues)
@@ -137,18 +137,18 @@ def test_openrouter_ledger_match_passes():
 
 def test_openrouter_ledger_accepts_dated_build_suffix():
     def fetch(generation_id, api_key):
-        return {"data": {"id": generation_id, "model": "openai/gpt-5.6-sol-20260709"}}
+        return {"data": {"id": generation_id, "model": "moonshotai/kimi-k3-20260709"}}
 
-    record = _openrouter_record(model="openai/gpt-5.6-sol-20260709")
+    record = _openrouter_record(model="moonshotai/kimi-k3-20260709")
     issues = verify_openrouter_generations([record], api_key="k", fetch=fetch)
     assert issues == []
 
 
 def test_openrouter_ledger_accepts_legacy_pinned_record_with_dated_ledger():
     def fetch(generation_id, api_key):
-        return {"data": {"id": generation_id, "model": "openai/gpt-5.6-sol-20260709"}}
+        return {"data": {"id": generation_id, "model": "moonshotai/kimi-k3-20260709"}}
 
-    record = _openrouter_record(model="openai/gpt-5.6-sol")
+    record = _openrouter_record(model="moonshotai/kimi-k3")
     issues = verify_openrouter_generations([record], api_key="k", fetch=fetch)
     assert issues == []
 

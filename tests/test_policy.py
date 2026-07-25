@@ -10,22 +10,34 @@ from sparkproof.policy import (
 )
 
 
-def test_allows_fable_5_and_gpt_5_6():
+def test_allows_fable_5_and_kimi_k3():
     validate_provider_model("anthropic", "claude-fable-5")
-    validate_provider_model("openai", "gpt-5.6")
-    validate_provider_model("openai", "gpt-5.6-sol")
+    validate_provider_model("moonshot", "kimi-k3")
+
+
+def test_kimi_k3_replaces_gpt_sol_as_second_teacher():
+    """The pinned teacher pair is Fable 5 + Kimi K3; the old OpenAI Sol teacher is gone."""
+    from sparkproof.policy import ALLOWED_MODELS, MOONSHOT_TEACHER_MODEL, SUPPORTED_PROVIDERS
+
+    assert SUPPORTED_PROVIDERS == frozenset({"anthropic", "moonshot"})
+    assert MOONSHOT_TEACHER_MODEL == "kimi-k3"
+    assert ALLOWED_MODELS["moonshot"] == frozenset({"kimi-k3"})
+    assert "openai" not in ALLOWED_MODELS
+    assert openrouter_model_for("moonshot") == "moonshotai/kimi-k3"
+    with pytest.raises(ValueError):
+        validate_provider_model("openai", "gpt-5.6-sol")
 
 
 def test_rejects_other_models():
     with pytest.raises(ValueError, match="unsupported model"):
-        validate_provider_model("openai", "gpt-5")
+        validate_provider_model("moonshot", "gpt-5")
     with pytest.raises(ValueError, match="unsupported provider"):
         validate_provider_model("deepseek", "deepseek-reasoner")
 
 
 def test_openrouter_slugs():
     assert openrouter_model_for("anthropic") == "anthropic/claude-fable-5"
-    assert openrouter_model_for("openai") == "openai/gpt-5.6-sol"
+    assert openrouter_model_for("moonshot") == "moonshotai/kimi-k3"
 
 
 def test_validate_openrouter_trajectory_accepts_committed_fields():
@@ -49,17 +61,17 @@ def test_validate_openrouter_trajectory_accepts_committed_fields():
 
 def test_validate_openrouter_trajectory_accepts_dated_response_model():
     record = {
-        "provider": "openai",
-        "model": "gpt-5.6",
+        "provider": "moonshot",
+        "model": "kimi-k3",
         "gateway": GATEWAY,
         "api_base": OPENROUTER_API_BASE,
         "request_url": OPENROUTER_CHAT_URL,
-        "gateway_model": "openai/gpt-5.6-sol-20260709",
-        "openrouter_model": "openai/gpt-5.6-sol-20260709",
+        "gateway_model": "moonshotai/kimi-k3-20260709",
+        "openrouter_model": "moonshotai/kimi-k3-20260709",
         "metadata": {
             "openrouter_generation_id": "gen-abc",
-            "openrouter_requested_model": "openai/gpt-5.6-sol",
-            "openrouter_response_model": "openai/gpt-5.6-sol-20260709",
+            "openrouter_requested_model": "moonshotai/kimi-k3",
+            "openrouter_response_model": "moonshotai/kimi-k3-20260709",
             "openrouter_reasoning_effort": "xhigh",
         },
     }
@@ -87,12 +99,12 @@ def test_validate_openrouter_trajectory_accepts_dated_fable_response_model():
 
 def test_validate_openrouter_rejects_wrong_url():
     record = {
-        "provider": "openai",
-        "model": "gpt-5.6",
+        "provider": "moonshot",
+        "model": "kimi-k3",
         "gateway": GATEWAY,
         "api_base": OPENROUTER_API_BASE,
-        "request_url": "https://api.openai.com/v1/chat/completions",
-        "openrouter_model": "openai/gpt-5.6-sol",
+        "request_url": "https://api.moonshot.com/v1/chat/completions",
+        "openrouter_model": "moonshotai/kimi-k3",
         "metadata": {},
     }
     with pytest.raises(ValueError, match="request_url"):

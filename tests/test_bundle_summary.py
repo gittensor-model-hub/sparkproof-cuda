@@ -27,7 +27,7 @@ def test_summarize_bundle_with_adjudication_and_validation(tmp_path: Path):
             "metadata": {"prompt_meta": {"task_id": "api_tl_dot", "source": "api_doc", "category": "kernel_write"}},
         },
         {
-            "provider": "openai",
+            "provider": "moonshot",
             "metadata": {"prompt_meta": {"task_id": "sem_x", "source": "doc_semantics", "category": "doc_explain_implement"}},
         },
     ]

@@ -13,7 +13,7 @@ from sparkproof.env_loader import load_dotenv
 from sparkproof.gateways import (
     GATEWAY_YUNWU,
     YUNWU_DEFAULT_ANTHROPIC,
-    YUNWU_DEFAULT_OPENAI,
+    YUNWU_DEFAULT_MOONSHOT,
     YUNWU_PINNED_SLUGS,
     get_gateway,
     resolve_api_key,
@@ -24,9 +24,8 @@ from sparkproof.policy import REQUIRED_REASONING_EFFORT
 _ANTHROPIC_PREFS = (
     "claude-fable-5",
 )
-_OPENAI_PREFS = (
-    "gpt-5.6-sol",
-    "gpt-5.6",
+_MOONSHOT_PREFS = (
+    "kimi-k3",
 )
 
 
@@ -93,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--auto",
         action="store_true",
-        help="pick working anthropic/openai slugs from token model list and print export lines",
+        help="pick working anthropic/moonshot slugs from token model list and print export lines",
     )
     parser.add_argument("--write-env", type=Path, default=None, help="merge auto-picked models into .env")
     args = parser.parse_args(argv)
@@ -117,36 +116,36 @@ def main(argv: list[str] | None = None) -> int:
                     print(h)
 
     picked_anthropic = _pick_model(ids, _ANTHROPIC_PREFS) or YUNWU_DEFAULT_ANTHROPIC
-    picked_openai = _pick_model(ids, _OPENAI_PREFS) or YUNWU_DEFAULT_OPENAI
+    picked_moonshot = _pick_model(ids, _MOONSHOT_PREFS) or YUNWU_DEFAULT_MOONSHOT
 
     if args.auto or args.write_env:
         missing = [slug for slug in sorted(YUNWU_PINNED_SLUGS) if slug not in ids]
         if missing:
             print(
                 f"error: token cannot see pinned production slugs {missing!r} — "
-                "yunwu must expose claude-fable-5 and gpt-5.6-sol for SparkProof production",
+                "yunwu must expose claude-fable-5 and kimi-k3 for SparkProof production",
                 file=sys.stderr,
             )
             return 2
         ok_a, _, _ = _test_model(policy.chat_url, api_key, picked_anthropic)
-        ok_o, _, _ = _test_model(policy.chat_url, api_key, picked_openai)
+        ok_o, _, _ = _test_model(policy.chat_url, api_key, picked_moonshot)
         if not ok_a or not ok_o:
             print(
                 "error: smoke test failed for pinned production teachers — "
-                "confirm claude-fable-5 and gpt-5.6-sol are enabled on your yunwu token",
+                "confirm claude-fable-5 and kimi-k3 are enabled on your yunwu token",
                 file=sys.stderr,
             )
             return 1
         print("\n# add to .env:")
         print(f"YUNWU_MODEL_ANTHROPIC={picked_anthropic}")
-        print(f"YUNWU_MODEL_OPENAI={picked_openai}")
+        print(f"YUNWU_MODEL_MOONSHOT={picked_moonshot}")
         print("SPARKPROOF_GATEWAY=yunwu")
         if args.write_env:
             path = args.write_env
             lines = path.read_text().splitlines() if path.exists() else []
             updates = {
                 "YUNWU_MODEL_ANTHROPIC": picked_anthropic,
-                "YUNWU_MODEL_OPENAI": picked_openai,
+                "YUNWU_MODEL_MOONSHOT": picked_moonshot,
                 "SPARKPROOF_GATEWAY": "yunwu",
             }
             out: list[str] = []

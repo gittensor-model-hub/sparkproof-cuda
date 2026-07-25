@@ -50,19 +50,19 @@ def test_trajectory_to_messages_record_builds_messages_and_metadata():
     }
 
 
-def test_trajectory_to_messages_record_includes_openai_teacher_slug():
+def test_trajectory_to_messages_record_includes_moonshot_teacher_slug():
     trajectory = {
         "response": "code",
         "prompt": "p",
-        "provider": "openai",
-        "model": "gpt-5.6",
+        "provider": "moonshot",
+        "model": "kimi-k3",
         "gateway": "yunwu",
-        "gateway_model": "gpt-5.6-sol",
+        "gateway_model": "kimi-k3",
     }
     record = trajectory_to_messages_record(trajectory)
-    assert record["metadata"]["provider"] == "openai"
-    assert record["metadata"]["model"] == "gpt-5.6"
-    assert record["metadata"]["gateway_model"] == "gpt-5.6-sol"
+    assert record["metadata"]["provider"] == "moonshot"
+    assert record["metadata"]["model"] == "kimi-k3"
+    assert record["metadata"]["gateway_model"] == "kimi-k3"
 
     trajectory = {"response": "code", "prompt": "p", "reasoning": "  step by step  "}
     record = trajectory_to_messages_record(trajectory)

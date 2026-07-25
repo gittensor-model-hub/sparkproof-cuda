@@ -462,7 +462,7 @@ def test_orchestration_runs_base_and_children_and_returns_raw_trajectories(monke
 
     def fake_generate(task, **kwargs):
         trajectory = {
-            "provider": "openai",
+            "provider": "moonshot",
             "prompt": task["prompt"],
             "response": "print('SPARKPROOF_TRITON_PASS')",
             "metadata": {"prompt_meta": task},

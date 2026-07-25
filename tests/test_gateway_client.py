@@ -10,11 +10,11 @@ from sparkproof.gateways import gateway_timeout_seconds
 
 def test_generate_via_gateway_records_openrouter_response_model(monkeypatch):
     def fake_post(*, gateway, api_key, body, timeout=300, max_retries=None):
-        assert body["model"] == "openai/gpt-5.6-sol"
+        assert body["model"] == "moonshotai/kimi-k3"
         return (
             {
                 "id": "gen-xyz",
-                "model": "openai/gpt-5.6-sol-20260709",
+                "model": "moonshotai/kimi-k3-20260709",
                 "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
                 "usage": {},
             },
@@ -26,18 +26,18 @@ def test_generate_via_gateway_records_openrouter_response_model(monkeypatch):
     record = gateway_client.generate_via_gateway(
         gateway="openrouter",
         api_key="k",
-        provider="openai",
+        provider="moonshot",
         prompt="hello",
         system=None,
         max_tokens=16,
         temperature=0.0,
     )
 
-    assert record["gateway_model"] == "openai/gpt-5.6-sol-20260709"
-    assert record["openrouter_model"] == "openai/gpt-5.6-sol-20260709"
-    assert record["model"] == "gpt-5.6"
-    assert record["metadata"]["openrouter_requested_model"] == "openai/gpt-5.6-sol"
-    assert record["metadata"]["openrouter_response_model"] == "openai/gpt-5.6-sol-20260709"
+    assert record["gateway_model"] == "moonshotai/kimi-k3-20260709"
+    assert record["openrouter_model"] == "moonshotai/kimi-k3-20260709"
+    assert record["model"] == "kimi-k3"
+    assert record["metadata"]["openrouter_requested_model"] == "moonshotai/kimi-k3"
+    assert record["metadata"]["openrouter_response_model"] == "moonshotai/kimi-k3-20260709"
 
 
 def test_generate_via_gateway_records_openrouter_fable_response_model(monkeypatch):
@@ -138,7 +138,7 @@ def test_post_chat_retries_http_503(monkeypatch):
 
     class FakeResp:
         def read(self):
-            return b'{"choices":[{"message":{"content":"ok"}}],"model":"gpt-5.6-sol"}'
+            return b'{"choices":[{"message":{"content":"ok"}}],"model":"kimi-k3"}'
 
         @property
         def headers(self):
@@ -169,12 +169,12 @@ def test_post_chat_retries_http_503(monkeypatch):
     payload, _ = gateway_client._post_chat(
         gateway="yunwu",
         api_key="k",
-        body={"model": "gpt-5.6-sol"},
+        body={"model": "kimi-k3"},
         timeout=60,
         max_retries=2,
     )
     assert calls["n"] == 2
-    assert payload["model"] == "gpt-5.6-sol"
+    assert payload["model"] == "kimi-k3"
 
 
 def test_post_chat_http_503_exhausted_raises_transient(monkeypatch):
@@ -191,7 +191,7 @@ def test_post_chat_http_503_exhausted_raises_transient(monkeypatch):
         gateway_client._post_chat(
             gateway="yunwu",
             api_key="k",
-            body={"model": "gpt-5.6-sol"},
+            body={"model": "kimi-k3"},
             timeout=30,
             max_retries=1,
         )

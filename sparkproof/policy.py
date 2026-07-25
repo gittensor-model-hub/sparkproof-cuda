@@ -11,12 +11,12 @@ from sparkproof.gateways import (
     OPENROUTER_API_BASE,
     OPENROUTER_CHAT_URL,
     OPENROUTER_MODEL_ANTHROPIC,
-    OPENROUTER_MODEL_OPENAI,
+    OPENROUTER_MODEL_MOONSHOT,
     YUNWU_ACCEPTED_RESPONSE_SLUGS,
     YUNWU_API_BASE,
     YUNWU_CHAT_URL,
     YUNWU_DEFAULT_ANTHROPIC,
-    YUNWU_DEFAULT_OPENAI,
+    YUNWU_DEFAULT_MOONSHOT,
     YUNWU_PINNED_SLUGS,
     allowed_teachers_for_gateway,
     gateway_model_for,
@@ -32,25 +32,25 @@ TRITON_VERSION = "3.7.1"
 
 # Logical teacher models (match SparkDistill `teacher/providers.py`)
 ANTHROPIC_TEACHER_MODEL = "claude-fable-5"
-OPENAI_TEACHER_MODEL = "gpt-5.6"
+MOONSHOT_TEACHER_MODEL = "kimi-k3"
 REQUIRED_REASONING_EFFORT = "xhigh"
 
 OPENROUTER_MODEL_BY_PROVIDER: dict[str, str] = {
     "anthropic": OPENROUTER_MODEL_ANTHROPIC,
-    "openai": OPENROUTER_MODEL_OPENAI,
+    "moonshot": OPENROUTER_MODEL_MOONSHOT,
 }
 
 YUNWU_MODEL_BY_PROVIDER: dict[str, str] = {
     "anthropic": YUNWU_DEFAULT_ANTHROPIC,
-    "openai": YUNWU_DEFAULT_OPENAI,
+    "moonshot": YUNWU_DEFAULT_MOONSHOT,
 }
 
 ALLOWED_MODELS: dict[str, frozenset[str]] = {
     "anthropic": frozenset({ANTHROPIC_TEACHER_MODEL}),
-    "openai": frozenset({OPENAI_TEACHER_MODEL, "gpt-5.6-sol"}),
+    "moonshot": frozenset({MOONSHOT_TEACHER_MODEL}),
 }
 
-SUPPORTED_PROVIDERS = frozenset({"anthropic", "openai"})
+SUPPORTED_PROVIDERS = frozenset({"anthropic", "moonshot"})
 ALLOWED_OPENROUTER_MODELS = frozenset(OPENROUTER_MODEL_BY_PROVIDER.values())
 
 
@@ -61,8 +61,8 @@ def openrouter_model_for(provider: str) -> str:
 def _yunwu_slug_for_provider(provider: str) -> str:
     if provider == "anthropic":
         return YUNWU_DEFAULT_ANTHROPIC
-    if provider == "openai":
-        return YUNWU_DEFAULT_OPENAI
+    if provider == "moonshot":
+        return YUNWU_DEFAULT_MOONSHOT
     raise ValueError(f"unsupported yunwu provider {provider!r}")
 
 
@@ -74,24 +74,13 @@ def _validate_yunwu_response_slug(provider: str, upstream_model: str) -> None:
             f"(expected {sorted(YUNWU_PINNED_SLUGS)!r})"
         )
     expected = _yunwu_slug_for_provider(provider)
-    if provider == "anthropic" and slug != expected:
-        raise ValueError(f"yunwu anthropic response must be {expected!r}, got {slug!r}")
-    if provider == "openai" and slug not in {YUNWU_DEFAULT_OPENAI, "gpt-5.6"}:
-        raise ValueError(f"yunwu openai response must be {YUNWU_DEFAULT_OPENAI!r} or gpt-5.6, got {slug!r}")
+    if slug != expected:
+        raise ValueError(f"yunwu {provider} response must be {expected!r}, got {slug!r}")
 
 
 def _strip_dated_build_suffix(upstream_model: str, base_slug: str) -> str:
     if upstream_model == base_slug or upstream_model.startswith(f"{base_slug}-"):
         return base_slug
-    return upstream_model
-
-
-def _openai_logical_slug(upstream_model: str) -> str:
-    """Strip OpenRouter dated build suffixes before logical model mapping."""
-    for slug in ("gpt-5.6-sol", "gpt-5.6"):
-        stripped = _strip_dated_build_suffix(upstream_model, slug)
-        if stripped == slug:
-            return slug
     return upstream_model
 
 
@@ -101,19 +90,21 @@ def normalize_upstream_model(provider: str, upstream_model: str, *, gateway: str
         _validate_yunwu_response_slug(provider, upstream_model)
         if provider == "anthropic":
             return ANTHROPIC_TEACHER_MODEL
-        if provider == "openai":
-            return OPENAI_TEACHER_MODEL
+        if provider == "moonshot":
+            return MOONSHOT_TEACHER_MODEL
 
     if provider == "anthropic":
         upstream_model = _strip_dated_build_suffix(upstream_model, ANTHROPIC_TEACHER_MODEL)
-    elif provider == "openai":
-        upstream_model = _openai_logical_slug(upstream_model)
+    elif provider == "moonshot":
+        # Caller passes the bare slug (org prefix already stripped); drop any
+        # OpenRouter dated build suffix (kimi-k3-<date> -> kimi-k3).
+        upstream_model = _strip_dated_build_suffix(upstream_model, MOONSHOT_TEACHER_MODEL)
 
     validate_provider_model(provider, upstream_model)
     if provider == "anthropic":
         return ANTHROPIC_TEACHER_MODEL
-    if upstream_model in {"gpt-5.6", "gpt-5.6-sol"}:
-        return OPENAI_TEACHER_MODEL
+    if provider == "moonshot":
+        return MOONSHOT_TEACHER_MODEL
     return upstream_model
 
 
@@ -217,18 +208,18 @@ __all__ = [
     "GATEWAY",
     "GATEWAY_OPENROUTER",
     "GENERATOR_VERSION",
-    "OPENAI_TEACHER_MODEL",
+    "MOONSHOT_TEACHER_MODEL",
     "OPENROUTER_API_BASE",
     "OPENROUTER_CHAT_URL",
     "OPENROUTER_MODEL_ANTHROPIC",
-    "OPENROUTER_MODEL_OPENAI",
+    "OPENROUTER_MODEL_MOONSHOT",
     "REQUIRED_REASONING_EFFORT",
     "SUPPORTED_PROVIDERS",
     "TRITON_VERSION",
     "YUNWU_API_BASE",
     "YUNWU_CHAT_URL",
     "YUNWU_DEFAULT_ANTHROPIC",
-    "YUNWU_DEFAULT_OPENAI",
+    "YUNWU_DEFAULT_MOONSHOT",
     "YUNWU_PINNED_SLUGS",
     "allowed_teachers_manifest",
     "normalize_upstream_model",

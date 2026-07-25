@@ -8,7 +8,7 @@ from tests.conftest_helpers import TEST_GEN_CONFIG, make_trajectory
 def test_build_manifest_pins_allowed_teachers():
     trajectories = [
         make_trajectory("anthropic", "claude-fable-5"),
-        make_trajectory("openai", "gpt-5.6", prompt="other"),
+        make_trajectory("moonshot", "kimi-k3", prompt="other"),
     ]
     manifest = build_manifest(
         trajectories,
@@ -25,14 +25,14 @@ def test_build_manifest_pins_allowed_teachers():
 def test_rejects_wrong_model():
     with pytest.raises(ValueError):
         build_manifest(
-            [make_trajectory("openai", "gpt-5")],
+            [make_trajectory("moonshot", "gpt-5")],
             prompts_sha256="d" * 64,
             openrouter_generation_config=TEST_GEN_CONFIG,
         )
 
 
 def test_rejects_missing_openrouter_fields():
-    bad = make_trajectory("openai", "gpt-5.6")
+    bad = make_trajectory("moonshot", "kimi-k3")
     bad.pop("gateway")
     with pytest.raises(ValueError, match="gateway"):
         build_manifest(

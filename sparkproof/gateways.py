@@ -25,15 +25,14 @@ OPENROUTER_CHAT_URL = f"{OPENROUTER_API_BASE}/chat/completions"
 
 # OpenRouter slugs (provider/model).
 OPENROUTER_MODEL_ANTHROPIC = "anthropic/claude-fable-5"
-OPENROUTER_MODEL_OPENAI = "openai/gpt-5.6-sol"
+OPENROUTER_MODEL_MOONSHOT = "moonshotai/kimi-k3"
 
 # yunwu docs: https://yunwu.apifox.cn/ — native slugs from 支持模型 (/v1/models).
-# Production pins the same logical teachers as OpenRouter (Fable 5 + GPT 5.6 Sol).
+# Production pins the same logical teachers as OpenRouter (Fable 5 + Kimi K3).
 YUNWU_DEFAULT_ANTHROPIC = "claude-fable-5"
-YUNWU_DEFAULT_OPENAI = "gpt-5.6-sol"
-YUNWU_PINNED_SLUGS = frozenset({YUNWU_DEFAULT_ANTHROPIC, YUNWU_DEFAULT_OPENAI})
-# yunwu may echo a provider alias without the -sol suffix on responses.
-YUNWU_ACCEPTED_RESPONSE_SLUGS = YUNWU_PINNED_SLUGS | frozenset({"gpt-5.6"})
+YUNWU_DEFAULT_MOONSHOT = "kimi-k3"
+YUNWU_PINNED_SLUGS = frozenset({YUNWU_DEFAULT_ANTHROPIC, YUNWU_DEFAULT_MOONSHOT})
+YUNWU_ACCEPTED_RESPONSE_SLUGS = YUNWU_PINNED_SLUGS
 
 
 def yunwu_api_base() -> str:
@@ -62,8 +61,8 @@ def yunwu_model_anthropic() -> str:
     return _pinned_yunwu_slug("YUNWU_MODEL_ANTHROPIC", YUNWU_DEFAULT_ANTHROPIC)
 
 
-def yunwu_model_openai() -> str:
-    return _pinned_yunwu_slug("YUNWU_MODEL_OPENAI", YUNWU_DEFAULT_OPENAI)
+def yunwu_model_moonshot() -> str:
+    return _pinned_yunwu_slug("YUNWU_MODEL_MOONSHOT", YUNWU_DEFAULT_MOONSHOT)
 
 
 # Back-compat module constants (call lazy helpers when building policy).
@@ -71,7 +70,7 @@ YUNWU_API_BASE = yunwu_api_base()
 YUNWU_CHAT_URL = yunwu_chat_url()
 YUNWU_MODELS_URL = yunwu_models_url()
 YUNWU_MODEL_ANTHROPIC = yunwu_model_anthropic()
-YUNWU_MODEL_OPENAI = yunwu_model_openai()
+YUNWU_MODEL_MOONSHOT = yunwu_model_moonshot()
 
 
 def _openrouter_policy() -> GatewayPolicy:
@@ -82,7 +81,7 @@ def _openrouter_policy() -> GatewayPolicy:
         api_key_env="OPENROUTER_API_KEY",
         models_by_provider={
             "anthropic": OPENROUTER_MODEL_ANTHROPIC,
-            "openai": OPENROUTER_MODEL_OPENAI,
+            "moonshot": OPENROUTER_MODEL_MOONSHOT,
         },
         reasoning_in_body="nested",
     )
@@ -97,7 +96,7 @@ def _yunwu_policy() -> GatewayPolicy:
         api_key_env="YUNWU_API_KEY",
         models_by_provider={
             "anthropic": yunwu_model_anthropic(),
-            "openai": yunwu_model_openai(),
+            "moonshot": yunwu_model_moonshot(),
         },
         reasoning_in_body="top_level",
     )
@@ -174,8 +173,8 @@ def trajectory_gateway_model(record: dict[str, Any]) -> str | None:
 def openrouter_response_matches_pinned(actual: str, pinned: str) -> bool:
     """Return whether an OpenRouter response/ledger model matches a pinned slug.
 
-    OpenRouter may echo a dated build id (e.g. openai/gpt-5.6-sol-20260709) for a
-    request routed to openai/gpt-5.6-sol. Treat exact matches and dated suffixes as
+    OpenRouter may echo a dated build id (e.g. moonshotai/kimi-k3-20260716) for a
+    request routed to moonshotai/kimi-k3. Treat exact matches and dated suffixes as
     equivalent; reject unrelated models.
     """
     if actual == pinned:
@@ -186,7 +185,7 @@ def openrouter_response_matches_pinned(actual: str, pinned: str) -> bool:
 def allowed_teachers_for_gateway(gateway: str) -> list[dict[str, str]]:
     from sparkproof.policy import (
         ANTHROPIC_TEACHER_MODEL,
-        OPENAI_TEACHER_MODEL,
+        MOONSHOT_TEACHER_MODEL,
         REQUIRED_REASONING_EFFORT,
     )
 
@@ -200,10 +199,10 @@ def allowed_teachers_for_gateway(gateway: str) -> list[dict[str, str]]:
             "reasoning_effort": REQUIRED_REASONING_EFFORT,
         },
         {
-            "provider": "openai",
-            "model": OPENAI_TEACHER_MODEL,
-            "gateway_model": policy.models_by_provider["openai"],
-            "openrouter_model": policy.models_by_provider["openai"],
+            "provider": "moonshot",
+            "model": MOONSHOT_TEACHER_MODEL,
+            "gateway_model": policy.models_by_provider["moonshot"],
+            "openrouter_model": policy.models_by_provider["moonshot"],
             "reasoning_effort": REQUIRED_REASONING_EFFORT,
         },
     ]

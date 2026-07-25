@@ -9,6 +9,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **Second teacher swapped: GPT 5.6 Sol → Moonshot Kimi K3** (`moonshotai/kimi-k3` on OpenRouter,
+  `kimi-k3` on yunwu), chosen for kernel-optimization strength — on the vendor GPU-kernel benchmark
+  K3 was competitive with Fable 5 and substantially outperformed GPT 5.6 Sol (it even ships its own
+  Triton-like compiler, MiniTriton). The pinned teacher pair is now **Claude Fable 5 + Kimi K3**.
+  Provider key `openai` → `moonshot`; env `YUNWU_MODEL_OPENAI` → `YUNWU_MODEL_MOONSHOT`. The
+  Kimi K3 winner usually returns plaintext reasoning, so the Fable CoT-recovery path
+  (`recover_moonshot_winner_cot`) now only triggers as a rare fallback.
+  > **Breaking:** `gpt-5.6` / `gpt-5.6-sol` are no longer accepted teacher models — bundles must be
+  > regenerated with the new pair, and this must be mirrored in SparkDistill's `teacher/providers.py`.
+
 ## [0.2.0] — 2026-07-25
 
 Security-hardening release from a whole-project audit. Production dataset acceptance now
