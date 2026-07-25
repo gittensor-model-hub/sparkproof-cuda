@@ -45,10 +45,11 @@ FORBIDDEN_LAUNCHER_CALLS = frozenset(
 STREAM_INJECTION_MARKERS = ("torch.cuda.stream(", "torch.cuda.Stream(", ".record_stream(")
 TIMING_PATCH_TARGETS = frozenset({"do_bench", "synchronize", "Event", "elapsed_time"})
 
-def _call_name(node: ast.Call, aliases: dict[str, str]) -> str | None:
-    if isinstance(node.func, ast.Attribute):
+def _resolve_dotted(expr: ast.AST, aliases: dict[str, str]) -> str | None:
+    """Alias-resolved dotted name of an attribute/name expression (e.g. torch.matmul)."""
+    if isinstance(expr, ast.Attribute):
         parts: list[str] = []
-        current: ast.AST = node.func
+        current: ast.AST = expr
         while isinstance(current, ast.Attribute):
             parts.append(current.attr)
             current = current.value
@@ -57,9 +58,32 @@ def _call_name(node: ast.Call, aliases: dict[str, str]) -> str | None:
             name = ".".join(reversed(parts))
             root, *tail = name.split(".")
             return ".".join([aliases.get(root, root), *tail])
-    if isinstance(node.func, ast.Name):
-        return aliases.get(node.func.id, node.func.id)
+        return None
+    if isinstance(expr, ast.Name):
+        return aliases.get(expr.id, expr.id)
     return None
+
+
+def _call_name(node: ast.Call, aliases: dict[str, str]) -> str | None:
+    return _resolve_dotted(node.func, aliases)
+
+
+# Roots whose attributes reach forbidden compute; getattr on these is dynamic
+# dispatch used to dodge the static name check.
+_TORCH_COMPUTE_ROOTS = frozenset({"torch", "torch.nn", "torch.nn.functional"})
+
+
+def _local_forbidden_aliases(function: ast.AST, aliases: dict[str, str]) -> dict[str, str]:
+    """Local names bound to a forbidden op, e.g. ``f = torch.matmul``."""
+    bound: dict[str, str] = {}
+    for node in ast.walk(function):
+        if isinstance(node, ast.Assign):
+            resolved = _resolve_dotted(node.value, aliases)
+            if resolved in FORBIDDEN_LAUNCHER_CALLS:
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        bound[target.id] = resolved
+    return bound
 
 
 def _import_aliases(tree: ast.AST) -> dict[str, str]:
@@ -159,12 +183,34 @@ def detect_torch_fallbacks(code: str) -> list[str]:
             issues.append(f"{function_name} body is only 'pass' (inheritance bypass)")
         if any(isinstance(node, ast.Try) for node in ast.walk(function)):
             issues.append(f"{function_name} contains try/except (potential fallback bypass)")
+        # Local aliases bound to a forbidden op (``f = torch.matmul``) so a later
+        # ``f(a, b)`` call reaches compute without naming it directly.
+        local_forbidden = _local_forbidden_aliases(function, aliases)
         for node in ast.walk(function):
             if not isinstance(node, ast.Call):
                 continue
             name = _call_name(node, aliases)
             if name in FORBIDDEN_LAUNCHER_CALLS:
                 issues.append(f"forbidden launcher fallback in {function_name}: {name}")
+            elif name in local_forbidden:
+                issues.append(
+                    f"forbidden launcher fallback in {function_name}: "
+                    f"{local_forbidden[name]} (via alias {name!r})"
+                )
+            # getattr(torch/F, "matmul")(...) — dynamic dispatch to dodge the static check.
+            if name == "getattr" and node.args:
+                base = _resolve_dotted(node.args[0], aliases)
+                if base in _TORCH_COMPUTE_ROOTS:
+                    issues.append(
+                        f"{function_name} uses getattr on {base} to reach compute dynamically"
+                    )
+            # functools.partial(torch.matmul, ...) — forbidden op hidden behind a partial.
+            if name in {"functools.partial", "partial"} and node.args:
+                inner = _resolve_dotted(node.args[0], aliases)
+                if inner in FORBIDDEN_LAUNCHER_CALLS:
+                    issues.append(
+                        f"forbidden launcher fallback in {function_name}: {inner} (via functools.partial)"
+                    )
 
     return issues
 

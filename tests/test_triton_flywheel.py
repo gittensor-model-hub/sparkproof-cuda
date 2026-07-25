@@ -778,3 +778,35 @@ def test_enrich_mutation_prompt_labels_hopper_validation_output(monkeypatch):
     enriched = enrich_mutation_prompt(prompt)
     assert enriched["gpu_architecture"] == "hopper-h100"
     assert "Observed Hopper SM90 validation output:" in enriched["prompt"]
+
+
+def test_anti_cheat_rejects_getattr_torch_indirection():
+    """SEC-6: getattr(torch, 'softmax')(...) dynamic dispatch is flagged."""
+    code = VALID_KERNEL.replace("return out", "return getattr(torch, 'softmax')(out, dim=-1)")
+    issues = detect_torch_fallbacks(code)
+    assert any("getattr" in i for i in issues), issues
+
+
+def test_anti_cheat_rejects_functools_partial_fallback():
+    """SEC-6: a forbidden op hidden behind functools.partial is flagged."""
+    code = VALID_KERNEL.replace("import torch\n", "import torch\nimport functools\n").replace(
+        "return out", "op = functools.partial(torch.softmax, dim=-1)\n    return op(out)"
+    )
+    issues = detect_torch_fallbacks(code)
+    assert any("partial" in i or "torch.softmax" in i for i in issues), issues
+
+
+def test_anti_cheat_rejects_local_alias_fallback():
+    """SEC-6: f = torch.softmax; f(...) reaches compute via a local alias."""
+    code = VALID_KERNEL.replace("return out", "sm = torch.softmax\n    return sm(out, dim=-1)")
+    issues = detect_torch_fallbacks(code)
+    assert any("alias" in i and "torch.softmax" in i for i in issues), issues
+
+
+def test_anti_cheat_allows_benign_torch_helpers_in_launcher():
+    """No false positive: torch.empty_like and getattr on non-torch objects are fine."""
+    code = VALID_KERNEL.replace(
+        "out = torch.empty_like(x)",
+        "out = torch.empty_like(x)\n    _ = getattr(meta, 'get', None) if (meta := {}) else None",
+    )
+    assert analyze_anti_cheat(code)["passed"] is True, detect_torch_fallbacks(code)

@@ -54,8 +54,9 @@ Triton JIT and needs GPU-side validation.
 ### SEC-5 — `request_sha256` is self-consistency only
 - **Where:** `sparkproof/teacher_request.py`. After rebind it is recomputed from a synthetic body that was never sent, so it proves integrity, not that a teacher call happened. Downgrade its claims in the reward path; real binding needs an escrowed gateway ledger or in-enclave transcript.
 
-### SEC-6 — anti-cheat torch-fallback detection is name-based
-- **Where:** `sparkproof/triton_dataset/anti_cheat.py:156`. `getattr`/`functools.partial`/bound-method routes to `torch.*` bypass `_call_name`, admitting torch-faked "kernels." Fix: walk all reachable `ast.Attribute`/`Name` against a torch denylist and flag indirection.
+### SEC-6 — anti-cheat torch-fallback detection is name-based — ✅ PARTIALLY FIXED
+- **Where:** `sparkproof/triton_dataset/anti_cheat.py`. `getattr`/`functools.partial`/local-alias/bound-method routes to `torch.*` bypassed `_call_name`, admitting torch-faked "kernels."
+- **Fix (landed):** within reachable launcher functions, `detect_torch_fallbacks` now also flags (a) `getattr(torch|torch.nn|torch.nn.functional, …)` dynamic dispatch, (b) a forbidden op behind `functools.partial`, and (c) a local alias bound to a forbidden op (`f = torch.matmul; f(…)`). **Still open:** instantiate-then-call of an `nn` module (`m = torch.nn.Softmax(); m(x)`) — needs an `nn`-class denylist and light dataflow, tracked as a follow-up.
 
 ### CORR-6 — `optimize_request_sha256` provenance mislabel
 - **Where:** `sparkproof/triton_dataset/multi_candidate.py`. When the optimize pass ran but did not win, the base/repair hash can be stored under the optimize key. Fix: only set `optimize_request_sha256` when the optimize candidate is actually selected; capture the opt hash explicitly. Touches provenance semantics.
