@@ -51,8 +51,9 @@ Triton JIT and needs GPU-side validation.
 - **Verdict:** CONFIRMED. **What:** Verified rows were checked as a *set* subset of passing raw rows, so a miner could duplicate one passing row N× to inflate `sample_count`.
 - **Fix (landed):** an additive `collections.Counter` check now rejects any verified fingerprint that appears more times than it passed validation in the raw archive (`test_raw_to_verified_flags_row_count_inflation`). The existing drop/injection set checks are unchanged.
 
-### SEC-5 — `request_sha256` is self-consistency only
-- **Where:** `sparkproof/teacher_request.py`. After rebind it is recomputed from a synthetic body that was never sent, so it proves integrity, not that a teacher call happened. Downgrade its claims in the reward path; real binding needs an escrowed gateway ledger or in-enclave transcript.
+### SEC-5 — `request_sha256` is self-consistency only — ✅ RELABELED
+- **Where:** `sparkproof/teacher_request.py`. It is recomputed from a body the miner supplies, so it proves integrity/pinned-config consistency, not that a teacher call happened.
+- **Fix (landed):** `verify_request_sha256`'s docstring and mismatch message no longer claim it proves a teacher call; they frame it as a body-integrity check and point to `verify_online.verify_openrouter_generations` (the online ledger cross-check) as the actual proof-of-call. No behavior change — the real binding still needs the escrowed ledger / in-enclave transcript, now not over-claimed in the reward path.
 
 ### SEC-6 — anti-cheat torch-fallback detection is name-based — ✅ PARTIALLY FIXED
 - **Where:** `sparkproof/triton_dataset/anti_cheat.py`. `getattr`/`functools.partial`/local-alias/bound-method routes to `torch.*` bypassed `_call_name`, admitting torch-faked "kernels."
@@ -65,7 +66,7 @@ Triton JIT and needs GPU-side validation.
 
 ## LOW — hardening and hygiene on the trust surface
 
-- **SEC-7** — timing nonce is embedded as a literal in the candidate's own temp source (`validator.py:89`); candidate can read `__file__` and forge the monitored-timing marker. Fix: run monitored `do_bench` in a parent process reading the result over a pipe.
+- **SEC-7 — OPEN (GPU-node follow-up)** — timing nonce is embedded as a literal in the candidate's own temp source (`validator.py:89`); candidate can read `__file__` and forge the monitored-timing marker. Fix: run monitored `do_bench` in a parent process reading the result over a pipe. Deliberately not attempted in the CPU audit sweep — it restructures the trusted-timing path and must be validated with the GPU timing tests on a Blackwell/Hopper node, not landed blind.
 - **SEC-8** — NRAS measurement gate fails **open** when `measres` / `x-nvidia-overall-att-result` is absent (`token_verify.py`). ✅ **FIXED:** `verify_nras_token(require_measurement=True)` now rejects an absent measurement claim, and the strict production path (`verify_bundle_online(strict=True)`) passes `require_measurement=strict`, so the release gate fails closed on it. Default/non-strict stays grandfathered.
 - **QUAL-1 / QUAL-3 / QUAL-5** — the fenced-code extractor (feeds the attested `code_sha256`), the 12-field teacher-leaf payload (`sample_leaf_hash` vs `verified_sample_leaf_hash`), and `generate_with_repair`'s stamping paths are duplicated. Deduping them reduces the risk of the attested-code-≠-inspected-code / v1-covers-less-than-v2 drift, but each edits a tamper-evident boundary and must be verified byte-identical under a golden test → design review.
 

@@ -67,7 +67,17 @@ def manifest_generation_config(manifest: dict[str, Any]) -> dict[str, Any]:
 
 
 def verify_request_sha256(record: dict[str, Any], generation_config: dict[str, Any]) -> None:
-    """Prove the committed request hash matches the pinned xhigh teacher call."""
+    """Verify the committed request hash matches the pinned, canonical request body.
+
+    This is an INTEGRITY check, not proof that a teacher call happened: the miner
+    supplies both the request body fields and ``request_sha256``, so this only
+    confirms the committed hash is self-consistent with the record's own prompt /
+    provider / system and the pinned reasoning-effort + generation config. Actual
+    proof that the pinned teacher was really called lives in the online ledger
+    check (``verify_online.verify_openrouter_generations``), which cross-checks the
+    recorded generation ids against OpenRouter — do not treat request_sha256 alone
+    as teacher-call provenance in the reward path.
+    """
     gateway = record["gateway"]
     expected_effort = generation_config.get("reasoning_effort", REQUIRED_REASONING_EFFORT)
     if expected_effort != REQUIRED_REASONING_EFFORT:
@@ -87,8 +97,8 @@ def verify_request_sha256(record: dict[str, Any], generation_config: dict[str, A
     if committed != recomputed:
         routed = trajectory_gateway_model(record)
         raise ValueError(
-            f"request_sha256 mismatch — miner did not call {gateway!r} with pinned "
-            f"{routed!r} + reasoning.effort={expected_effort!r}"
+            f"request_sha256 mismatch — committed hash does not match the pinned canonical "
+            f"request body for {gateway!r} {routed!r} + reasoning.effort={expected_effort!r}"
         )
 
     meta = record.get("metadata") or {}

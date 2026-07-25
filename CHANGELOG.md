@@ -35,6 +35,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (covered by the existing episode/optimize tests, including the transient-failure rollback).
 
 ### Security
+- **`request_sha256` claims corrected to integrity-only (SEC-5)**: `verify_request_sha256`'s
+  docstring and mismatch message no longer imply it proves a real teacher call — the miner supplies
+  both the request body and the hash, so it only confirms body integrity + pinned config. They now
+  point to the online OpenRouter ledger check as the actual proof-of-call. No behavior change.
 - **Anti-cheat catches torch-fallback indirection (SEC-6)**: `detect_torch_fallbacks` now flags
   fallbacks reached indirectly from a launcher — `getattr(torch/F, …)` dynamic dispatch, a forbidden
   op behind `functools.partial`, and a local alias (`f = torch.matmul; f(…)`) — not just directly
