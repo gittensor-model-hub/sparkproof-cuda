@@ -253,3 +253,64 @@ def test_episode_disabled_keeps_single_turn_export(monkeypatch):
     sft = trajectory_to_messages_record(result.record)
     assert sft is not None
     assert len(sft["messages"]) == 3
+
+
+def test_optimize_ran_but_base_won_is_not_labeled_optimize(monkeypatch):
+    """CORR-6: when the optimize pass runs but the base kernel wins, the preserved
+    prior hash is a repair hash, not mislabeled as optimize_request_sha256."""
+    calls: list[str] = []
+
+    def fake_generate(*, prompt, provider, max_tokens, temperature, system=None, **kwargs):
+        calls.append(prompt)
+        n = len(calls)
+        response = FAIL_CODE if n == 1 else (PASS_CODE if n == 2 else OPT_CODE)
+        return gateway_record_from_prompt(
+            gateway="openrouter",
+            provider=provider,
+            prompt=prompt,
+            system=system,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            model="claude-fable-5",
+            response=response,
+            reasoning="tiling and masking rationale for this kernel.",
+            metadata={"usage": {"completion_tokens": 10}},
+        )
+
+    monkeypatch.setattr(
+        "sparkproof.triton_dataset.multi_candidate.generate_via_gateway", fake_generate
+    )
+
+    validator = _SeqValidator(
+        [
+            {"passed": False, "fail_reason": "runtime_error", "stages": {"compile_execute": {"output_tail": "boom"}}},
+            # repaired base: strong speedup.
+            {"passed": True, "stages": {}, "benchmark": {"correctness_pass_rate": 1.0, "normalized_speedup": 2.0, "composite_score": 0.8}},
+            # optimize candidate: passes but strictly worse → base stays the winner.
+            {"passed": True, "stages": {}, "benchmark": {"correctness_pass_rate": 1.0, "normalized_speedup": 1.0, "composite_score": 0.5}},
+        ]
+    )
+
+    result = generate_with_repair(
+        gateway="openrouter",
+        api_key="key",
+        provider="anthropic",
+        prompt="write a fused add kernel",
+        system="sys",
+        max_tokens=1024,
+        temperature=0.7,
+        max_repairs=2,
+        validator=validator,
+        run_benchmark=True,
+        record_episode=True,
+        enable_optimize=True,
+    )
+
+    assert result is not None
+    meta = result.record["metadata"]
+    # The optimize pass ran...
+    assert meta["episode"]["optimize_used"] is True
+    assert meta["episode"]["optimize_improved"] is False
+    # ...but the base (repaired) kernel won, so the prior hash is a repair hash.
+    assert "repair_request_sha256" in meta
+    assert "optimize_request_sha256" not in meta

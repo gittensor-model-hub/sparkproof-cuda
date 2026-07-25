@@ -59,8 +59,9 @@ Triton JIT and needs GPU-side validation.
 - **Where:** `sparkproof/triton_dataset/anti_cheat.py`. `getattr`/`functools.partial`/local-alias/bound-method routes to `torch.*` bypassed `_call_name`, admitting torch-faked "kernels."
 - **Fix (landed):** within reachable launcher functions, `detect_torch_fallbacks` now also flags (a) `getattr(torch|torch.nn|torch.nn.functional, …)` dynamic dispatch, (b) a forbidden op behind `functools.partial`, and (c) a local alias bound to a forbidden op (`f = torch.matmul; f(…)`). **Still open:** instantiate-then-call of an `nn` module (`m = torch.nn.Softmax(); m(x)`) — needs an `nn`-class denylist and light dataflow, tracked as a follow-up.
 
-### CORR-6 — `optimize_request_sha256` provenance mislabel
-- **Where:** `sparkproof/triton_dataset/multi_candidate.py`. When the optimize pass ran but did not win, the base/repair hash can be stored under the optimize key. Fix: only set `optimize_request_sha256` when the optimize candidate is actually selected; capture the opt hash explicitly. Touches provenance semantics.
+### CORR-6 — `optimize_request_sha256` provenance mislabel — ✅ FIXED
+- **Where:** `sparkproof/triton_dataset/multi_candidate.py`. When the optimize pass ran but the base kernel won, the base/repair prior hash was stored under `optimize_request_sha256`.
+- **Fix (landed):** `_OptimizeOutcome` now carries a `selected` flag (the optimized candidate became the winner), distinct from `used` (it merely ran). `preserve_prior_request_sha256_as` is labeled by the actual winner — `optimize_request_sha256` only when the optimized candidate was selected, else the repair key. Regression test: `test_optimize_ran_but_base_won_is_not_labeled_optimize`.
 
 ---
 

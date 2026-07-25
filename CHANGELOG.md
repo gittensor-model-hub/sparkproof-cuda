@@ -69,6 +69,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Triton/CUDA runtime variables are preserved.
 
 ### Fixed
+- **`optimize_request_sha256` provenance label corrected (CORR-6)**: when the optimize pass ran
+  but the base kernel remained the winner, the base/repair prior hash was mislabeled under
+  `optimize_request_sha256`. The label now follows the actual winner — `optimize_request_sha256`
+  only when the optimized candidate was selected, otherwise the repair key.
 - **Resume no longer silently drops transient tasks**: a `gateway_error` adjudication row
   is now treated as non-terminal, so `--resume` retries it instead of counting it done.
 - **Retryable gateway HTTP errors are transient, not fatal**: an exhausted-retry

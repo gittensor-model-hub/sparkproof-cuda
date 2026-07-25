@@ -123,7 +123,8 @@ def _assistant_episode_turn(record: dict[str, Any], validation: dict[str, Any], 
 class _OptimizeOutcome:
     record: dict[str, Any]
     validation: dict[str, Any]
-    used: bool
+    used: bool  # the optimize pass ran (regardless of whether it won)
+    selected: bool  # the optimized candidate became the returned record
     improved: bool
     error: str | None
 
@@ -184,7 +185,9 @@ def _run_optimize_pass(
         print(f"optimize pass failed, keeping verified kernel: {error}", file=sys.stderr)
         if opt_turn_index is not None:
             del turns[opt_turn_index:]
-        return _OptimizeOutcome(base_record, base_validation, used=False, improved=False, error=error)
+        return _OptimizeOutcome(
+            base_record, base_validation, used=False, selected=False, improved=False, error=error
+        )
 
     if record_episode:
         turns.append(_assistant_episode_turn(opt_record, opt_validation, kind="optimize"))
@@ -194,8 +197,13 @@ def _run_optimize_pass(
         opt_score = acceptance_score(opt_validation, output_tokens=opt_tokens)
         if opt_score >= baseline or _speedup(opt_validation) > _speedup(base_validation):
             improved = opt_score > baseline or _speedup(opt_validation) > _speedup(base_validation)
-            return _OptimizeOutcome(dict(opt_record), opt_validation, used=True, improved=improved, error=None)
-    return _OptimizeOutcome(base_record, base_validation, used=True, improved=False, error=None)
+            return _OptimizeOutcome(
+                dict(opt_record), opt_validation, used=True, selected=True, improved=improved, error=None
+            )
+    # The optimize pass ran but the base kernel remains the winner.
+    return _OptimizeOutcome(
+        base_record, base_validation, used=True, selected=False, improved=False, error=None
+    )
 
 
 def generate_with_repair(
@@ -260,6 +268,7 @@ def generate_with_repair(
             final_validation = validation
             repairs_used = repairs
             optimize_used = False
+            optimize_selected = False
             optimize_improved = False
             optimize_error: str | None = None
 
@@ -285,6 +294,7 @@ def generate_with_repair(
                 final_record = outcome.record
                 final_validation = outcome.validation
                 optimize_used = outcome.used
+                optimize_selected = outcome.selected
                 optimize_improved = outcome.improved
                 optimize_error = outcome.error
 
@@ -314,8 +324,13 @@ def generate_with_repair(
                     final_speedup=_speedup(final_validation) or None,
                 )
                 stamped = stamp_episode(stamped, episode)
+            # Label the preserved prior hash by which candidate actually won: the
+            # optimize key only when the optimized candidate was selected, else the
+            # repair key when repairs produced the winner. If the optimize pass ran
+            # but the base kernel won, its prior hash is a repair/base hash, not an
+            # optimize hash.
             preserve_as = None
-            if optimize_used:
+            if optimize_selected:
                 preserve_as = "optimize_request_sha256"
             elif repairs_used > 0:
                 preserve_as = "repair_request_sha256"
