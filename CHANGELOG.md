@@ -19,6 +19,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   datagen-factory redesign) and `docs/SECURITY_FINDINGS.md` (design-review backlog of
   trust-boundary findings deliberately left for maintainer sign-off).
 
+### Changed
+- **Single canonical fenced-code extractor (QUAL-1)**: three byte-identical copies of the
+  ```python``` block extractor (validator → attested `code_sha256`, generation/repair, and
+  decontamination/novelty) are unified into `triton_dataset/code_extract.extract_fenced_python`.
+  Behavior is unchanged (golden test pins agreement across all entrypoints); this removes the
+  risk of the copies drifting and desyncing the attested code from the inspected code.
+
 ### Security
 - **Anti-cheat catches torch-fallback indirection (SEC-6)**: `detect_torch_fallbacks` now flags
   fallbacks reached indirectly from a launcher — `getattr(torch/F, …)` dynamic dispatch, a forbidden

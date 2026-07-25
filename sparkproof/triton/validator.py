@@ -9,6 +9,7 @@ from typing import Any
 
 from sparkproof.gpu.architecture import require_supported_gpu
 from sparkproof.hashing import sha256_hex
+from sparkproof.triton_dataset.code_extract import extract_fenced_python
 from sparkproof.triton_dataset.adversarial_harness import run_adversarial_execution
 from sparkproof.triton_dataset.anti_cheat import analyze_anti_cheat
 from sparkproof.triton_dataset.ir_artifacts import capture_ir_artifacts
@@ -28,11 +29,7 @@ class TritonKernelValidator:
         self.deprecated_apis = ["tl.make_block_ptr", "tl.advance"]
 
     def extract_code(self, response: str) -> str:
-        for pattern in (r"```python\n(.*?)```", r"```\n(.*?)```"):
-            matches = re.findall(pattern, response, re.DOTALL)
-            if matches:
-                return "\n\n".join(matches)
-        return response
+        return extract_fenced_python(response)
 
     def check_syntax(self, code: str) -> bool:
         try:
