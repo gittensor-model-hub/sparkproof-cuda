@@ -27,7 +27,9 @@ def test_decode_gpu_claims_extracts_real_nras_jwt_not_wrapper():
     the wrapper carries no hardware claims; the real NRAS-signed evidence (with the
     echoed nonce) is nested under REMOTE_GPU_CLAIMS."""
     wrapper = _unverified_jwt({"iss": "NV-Attestation-SDK", "iat": 1, "exp": 2})
-    real = _unverified_jwt({"iss": "https://nras.attestation.nvidia.com", "eat_nonce": "abc123", "sub": "NVIDIA-PLATFORM-ATTESTATION"})
+    real = _unverified_jwt(
+        {"iss": "https://nras.attestation.nvidia.com", "eat_nonce": "abc123", "sub": "NVIDIA-PLATFORM-ATTESTATION"}
+    )
     token = json.dumps([["JWT", wrapper], {"REMOTE_GPU_CLAIMS": [["JWT", real]]}])
 
     claims = _decode_gpu_claims(token)

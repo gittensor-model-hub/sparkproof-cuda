@@ -32,6 +32,7 @@ class DatasetManifest:
     created_at: str
     attestation_hash: str | None = None
     sampling: dict[str, Any] | None = None
+    preferences_sha256: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -50,6 +51,8 @@ class DatasetManifest:
             out["attestation_hash"] = self.attestation_hash
         if self.sampling is not None:
             out["sampling"] = self.sampling
+        if self.preferences_sha256 is not None:
+            out["preferences_sha256"] = self.preferences_sha256
         return out
 
 
@@ -61,6 +64,7 @@ def build_manifest(
     gateway: str | None = None,
     attestation_hash: str | None = None,
     sampling: dict[str, Any] | None = None,
+    preferences_sha256: str | None = None,
 ) -> DatasetManifest:
     gateway_name = gateway or (trajectories[0].get("gateway") if trajectories else None) or "openrouter"
     for record in trajectories:
@@ -80,6 +84,7 @@ def build_manifest(
         created_at=datetime.datetime.now(datetime.UTC).isoformat(),
         attestation_hash=attestation_hash,
         sampling=sampling,
+        preferences_sha256=preferences_sha256,
     )
 
 
@@ -105,6 +110,7 @@ class BlackwellDatasetManifest:
     gpu_architecture: str = ARCH_BLACKWELL
     attestation_hash: str | None = None
     sampling: dict[str, Any] | None = None
+    preferences_sha256: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -128,6 +134,8 @@ class BlackwellDatasetManifest:
             out["attestation_hash"] = self.attestation_hash
         if self.sampling is not None:
             out["sampling"] = self.sampling
+        if self.preferences_sha256 is not None:
+            out["preferences_sha256"] = self.preferences_sha256
         return out
 
 
@@ -142,6 +150,7 @@ def build_manifest_v2(
     gateway: str | None = None,
     attestation_hash: str | None = None,
     sampling: dict[str, Any] | None = None,
+    preferences_sha256: str | None = None,
 ) -> BlackwellDatasetManifest:
     gateway_name = gateway or (trajectories[0].get("gateway") if trajectories else None) or "openrouter"
     for record in trajectories:
@@ -168,10 +177,10 @@ def build_manifest_v2(
         gpu_architecture=gpu_profile.get("gpu_architecture", ARCH_BLACKWELL),
         validation={
             "triton_version": TRITON_VERSION,
-            "stages": ["syntax", "triton_api", "compile_execute"]
-            + (["benchmark"] if benchmark_enabled else []),
+            "stages": ["syntax", "triton_api", "compile_execute"] + (["benchmark"] if benchmark_enabled else []),
             "benchmark_enabled": benchmark_enabled,
         },
         attestation_hash=attestation_hash,
         sampling=sampling,
+        preferences_sha256=preferences_sha256,
     )

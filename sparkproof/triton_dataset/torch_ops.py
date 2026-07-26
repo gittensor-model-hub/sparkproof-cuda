@@ -135,8 +135,8 @@ def build_torch_translation_prompt(
     gpu_label = sm_label(gpu_architecture)
     prompt = f"""Write a Triton 3.7.1 kernel replicating this PyTorch operation on {gpu_label}:
 
-Operation: `{op['code']}`
-Shapes: {json.dumps(op['shapes'])}
+Operation: `{op["code"]}`
+Shapes: {json.dumps(op["shapes"])}
 
 Requirements:
 1. @triton.jit kernel + host launcher with tl.cdiv grid

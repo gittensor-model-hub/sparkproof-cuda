@@ -7,18 +7,14 @@ from pathlib import Path
 from typing import Any
 
 
-def trajectory_to_messages_record(
-    trajectory: dict[str, Any], *, repair_style: str = "full"
-) -> dict[str, Any] | None:
+def trajectory_to_messages_record(trajectory: dict[str, Any], *, repair_style: str = "full") -> dict[str, Any] | None:
     if not trajectory.get("response"):
         return None
     validation = trajectory.get("sparkproof_validation") or {}
     if validation and not validation.get("passed"):
         return None
 
-    system = trajectory.get("system") or (
-        "You are a Triton 3.7.1 GPU kernel expert for Blackwell SM12x."
-    )
+    system = trajectory.get("system") or ("You are a Triton 3.7.1 GPU kernel expert for Blackwell SM12x.")
     from sparkproof.triton_dataset.episodes import episode_to_messages, trajectory_has_episode
     from sparkproof.triton_dataset.training_cot import normalize_training_reasoning
 
@@ -100,6 +96,7 @@ PROOF_ARTIFACTS = (
     "prompts.jsonl",
     "trajectories.jsonl",
     "trajectories_raw.jsonl",
+    "preferences.jsonl",
 )
 
 

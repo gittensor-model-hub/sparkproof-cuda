@@ -15,9 +15,7 @@ from tests.conftest_helpers import TEST_GEN_CONFIG
 def _write_eval_corpus(root: Path) -> None:
     folder = root / "level1_basic"
     folder.mkdir(parents=True)
-    (folder / "problem_1.yaml").write_text(
-        "id: eval_1\nprompt: Eval prompt 1\ncategory: level_1\n", encoding="utf-8"
-    )
+    (folder / "problem_1.yaml").write_text("id: eval_1\nprompt: Eval prompt 1\ncategory: level_1\n", encoding="utf-8")
 
 
 def _verified_traj(task_id: str, *, prompt: str | None = None, response: str | None = None) -> dict:
@@ -154,7 +152,9 @@ def test_run_release_gate_checks_registry_snapshot(tmp_path: Path):
         [_verified_traj("vector_add_new", prompt=accepted_prompt, response=accepted_response)],
     )
 
-    manifest = run_release_gate(bundle, problems_dir=tmp_path / "eval", registry_snapshot_path=registry_path, require_attestation=False)
+    manifest = run_release_gate(
+        bundle, problems_dir=tmp_path / "eval", registry_snapshot_path=registry_path, require_attestation=False
+    )
 
     assert manifest["novelty"]["exact_duplicate_rows"] == 1
     assert manifest["novelty"]["novel_verified_rows"] == 0

@@ -15,8 +15,7 @@ def blackwell_profile() -> str:
     name = os.environ.get("SPARKPROOF_BLACKWELL_PROFILE", WORKSTATION_PROFILE).strip().lower()
     if name not in {WORKSTATION_PROFILE, DATACENTER_PROFILE}:
         raise ValueError(
-            f"unknown SPARKPROOF_BLACKWELL_PROFILE={name!r}; "
-            f"expected {WORKSTATION_PROFILE!r} or {DATACENTER_PROFILE!r}"
+            f"unknown SPARKPROOF_BLACKWELL_PROFILE={name!r}; expected {WORKSTATION_PROFILE!r} or {DATACENTER_PROFILE!r}"
         )
     return name
 
@@ -30,9 +29,7 @@ def require_blackwell_gpu(device_index: int = 0) -> dict[str, Any]:
     import torch
 
     if not torch.cuda.is_available():
-        raise RuntimeError(
-            "CUDA GPU required — SparkProof Triton datasets must be validated on Blackwell hardware"
-        )
+        raise RuntimeError("CUDA GPU required — SparkProof Triton datasets must be validated on Blackwell hardware")
     if device_index >= torch.cuda.device_count():
         raise RuntimeError(f"CUDA device {device_index} not found")
 

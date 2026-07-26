@@ -103,9 +103,7 @@ def _dcap_ok(monkeypatch):
 def test_strict_online_accepts_fully_attested_bundle(tmp_path, keypair, _dcap_ok):
     private, public = keypair
     bundle = _attested_bundle(tmp_path, private)
-    result = verify_bundle_online(
-        bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD}
-    )
+    result = verify_bundle_online(bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD})
     assert result["verified"] is True, result["issues"]
     assert result["strict"] is True
 
@@ -113,9 +111,7 @@ def test_strict_online_accepts_fully_attested_bundle(tmp_path, keypair, _dcap_ok
 def test_strict_online_rejects_forged_attestation_no_signature(tmp_path, keypair, _dcap_ok):
     private, public = keypair
     bundle = _attested_bundle(tmp_path, private, token="tok")  # not a real signed NRAS token
-    result = verify_bundle_online(
-        bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD}
-    )
+    result = verify_bundle_online(bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD})
     assert result["verified"] is False
     assert any("nras" in i.lower() for i in result["issues"])
 
@@ -123,9 +119,7 @@ def test_strict_online_rejects_forged_attestation_no_signature(tmp_path, keypair
 def test_strict_online_rejects_unlisted_mrtd(tmp_path, keypair, _dcap_ok):
     private, public = keypair
     bundle = _attested_bundle(tmp_path, private, mrtd_hex="cd" * 48)
-    result = verify_bundle_online(
-        bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD}
-    )
+    result = verify_bundle_online(bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD})
     assert result["verified"] is False
     assert any("mrtd" in i.lower() for i in result["issues"])
 
@@ -133,9 +127,7 @@ def test_strict_online_rejects_unlisted_mrtd(tmp_path, keypair, _dcap_ok):
 def test_strict_online_fails_closed_on_empty_mrtd_allowlist(tmp_path, keypair, _dcap_ok):
     private, public = keypair
     bundle = _attested_bundle(tmp_path, private)
-    result = verify_bundle_online(
-        bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist=set()
-    )
+    result = verify_bundle_online(bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist=set())
     assert result["verified"] is False
     assert any("allow-list" in i.lower() for i in result["issues"])
 
@@ -147,9 +139,7 @@ def test_strict_online_rejects_failed_dcap(tmp_path, keypair, monkeypatch):
         lambda *a, **k: {"verified": False, "status": "OutOfDate", "advisory_ids": ["INTEL-SA-1"]},
     )
     bundle = _attested_bundle(tmp_path, private)
-    result = verify_bundle_online(
-        bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD}
-    )
+    result = verify_bundle_online(bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD})
     assert result["verified"] is False
     assert any("dcap" in i.lower() for i in result["issues"])
 
@@ -160,9 +150,7 @@ def test_strict_online_rejects_missing_tdx(tmp_path, keypair, _dcap_ok):
     att = json.loads((bundle / "gpu_attestation.json").read_text())
     att.pop("tdx")
     (bundle / "gpu_attestation.json").write_text(json.dumps(att))
-    result = verify_bundle_online(
-        bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD}
-    )
+    result = verify_bundle_online(bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD})
     assert result["verified"] is False
     assert any("tdx" in i.lower() for i in result["issues"])
 
@@ -184,8 +172,6 @@ def test_strict_online_rejects_token_missing_measurement(tmp_path, keypair, _dca
     """SEC-8: in strict mode an absent measurement claim fails closed."""
     private, public = keypair
     bundle = _attested_bundle(tmp_path, private, measres=None)
-    result = verify_bundle_online(
-        bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD}
-    )
+    result = verify_bundle_online(bundle, jwk_client=_StaticJwkClient(public), strict=True, mrtd_allowlist={GOOD_MRTD})
     assert result["verified"] is False
     assert any("measurement" in i.lower() for i in result["issues"])

@@ -13,9 +13,7 @@ from sparkproof.pipeline.blackwell import prove_blackwell_bundle
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", type=Path, required=True, help="bundle directory with trajectories.jsonl")
-    parser.add_argument(
-        "--gpu", type=int, default=0, help="CUDA device index (must be Blackwell or Hopper H100/H200)"
-    )
+    parser.add_argument("--gpu", type=int, default=0, help="CUDA device index (must be Blackwell or Hopper H100/H200)")
     parser.add_argument("--benchmark", action="store_true", help="require lightweight benchmark score floor")
     parser.add_argument(
         "--strict-validate",

@@ -52,8 +52,7 @@ def _pinned_yunwu_slug(env_key: str, default: str) -> str:
     value = os.environ.get(env_key, default).strip()
     if value not in YUNWU_PINNED_SLUGS:
         raise ValueError(
-            f"{env_key} must be one of {sorted(YUNWU_PINNED_SLUGS)!r} "
-            f"(production teachers only), got {value!r}"
+            f"{env_key} must be one of {sorted(YUNWU_PINNED_SLUGS)!r} (production teachers only), got {value!r}"
         )
     return value
 
@@ -149,8 +148,8 @@ def resolve_api_key(gateway: str) -> str:
 def gateway_timeout_seconds(gateway: str) -> int:
     """Per-request read timeout for teacher chat completions.
 
-  Yunwu at ``xhigh`` reasoning often exceeds 5 minutes; default 15 minutes there.
-  Override with ``SPARKPROOF_GATEWAY_TIMEOUT`` (all gateways) or gateway-specific vars.
+    Yunwu at ``xhigh`` reasoning often exceeds 5 minutes; default 15 minutes there.
+    Override with ``SPARKPROOF_GATEWAY_TIMEOUT`` (all gateways) or gateway-specific vars.
     """
     if override := os.environ.get("SPARKPROOF_GATEWAY_TIMEOUT", "").strip():
         return max(1, int(override))

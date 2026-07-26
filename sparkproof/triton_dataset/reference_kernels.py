@@ -1,6 +1,6 @@
 """Reference kernels with known-good behavior (Source B: mutation seeds)."""
 
-VECTOR_ADD_VALID = '''
+VECTOR_ADD_VALID = """
 import torch
 import triton
 import triton.language as tl
@@ -42,9 +42,9 @@ def test_kernel():
 
 test_kernel()
 print("SPARKPROOF_TRITON_PASS")
-'''
+"""
 
-SOFTMAX_ROW_VALID = '''
+SOFTMAX_ROW_VALID = """
 import torch
 import triton
 import triton.language as tl
@@ -90,9 +90,9 @@ def test_kernel():
 
 test_kernel()
 print("SPARKPROOF_TRITON_PASS")
-'''
+"""
 
-ELEMENTWISE_MUL_VALID = '''
+ELEMENTWISE_MUL_VALID = """
 import torch
 import triton
 import triton.language as tl
@@ -133,9 +133,9 @@ def test_kernel():
 
 test_kernel()
 print("SPARKPROOF_TRITON_PASS")
-'''
+"""
 
-RELU_VALID = '''
+RELU_VALID = """
 import torch
 import triton
 import triton.language as tl
@@ -174,9 +174,9 @@ def test_kernel():
 
 test_kernel()
 print("SPARKPROOF_TRITON_PASS")
-'''
+"""
 
-ROW_SUM_VALID = '''
+ROW_SUM_VALID = """
 import torch
 import triton
 import triton.language as tl
@@ -217,9 +217,9 @@ def test_kernel():
 
 test_kernel()
 print("SPARKPROOF_TRITON_PASS")
-'''
+"""
 
-MATMUL_2D_VALID = '''
+MATMUL_2D_VALID = """
 import torch
 import triton
 import triton.language as tl
@@ -291,7 +291,7 @@ def test_kernel():
 
 test_kernel()
 print("SPARKPROOF_TRITON_PASS")
-'''
+"""
 
 REFERENCE_KERNELS: dict[str, str] = {
     "vector_add": VECTOR_ADD_VALID,

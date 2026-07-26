@@ -47,9 +47,7 @@ def run_dataset_generation_step(
             results.append({"task_id": evolved["task_id"], "status": "rejected_task", "issues": issues})
             continue
 
-        outcome = generate_best_candidate(
-            evolved, client=client, validator=validator, run_benchmark=run_benchmark
-        )
+        outcome = generate_best_candidate(evolved, client=client, validator=validator, run_benchmark=run_benchmark)
         if outcome.get("passed"):
             code = extract_python_from_response(outcome["response"])
             if decontaminator.is_contaminated_code(code):

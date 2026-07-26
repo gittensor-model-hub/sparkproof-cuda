@@ -22,13 +22,11 @@ def test_build_prompts_excludes_yaml_by_default():
 def test_default_train_sources_include_all_doc_kinds():
     from sparkproof.triton_dataset.build_prompts import DEFAULT_TRAIN_SOURCES
 
-    assert DEFAULT_TRAIN_SOURCES == frozenset(
-        {"api_doc", "doc_semantics", "doc_tutorial", "mutation", "torch_op"}
-    )
+    assert DEFAULT_TRAIN_SOURCES == frozenset({"api_doc", "doc_semantics", "doc_tutorial", "mutation", "torch_op"})
 
 
 def test_mutator_strips_mask():
-    code = 'x = tl.load(ptr + offs, mask=offs < n, other=0.0)'
+    code = "x = tl.load(ptr + offs, mask=offs < n, other=0.0)"
     mutated, reason = strip_boundary_mask(code)
     assert "mask=" not in mutated
     assert reason
@@ -76,13 +74,21 @@ def test_failure_miner_skips_eval_origin():
 
 
 def test_failure_classify_compile():
-    validation = {"passed": False, "fail_reason": "compile_execute_failed", "stages": {"compile_execute": {"output_tail": "mask out of bounds"}}}
+    validation = {
+        "passed": False,
+        "fail_reason": "compile_execute_failed",
+        "stages": {"compile_execute": {"output_tail": "mask out of bounds"}},
+    }
     assert classify_failure(validation) == "tail_mask_failure"
 
 
 def test_ast_structure_stable():
-    a = get_canonical_structure("import triton\nimport triton.language as tl\n@triton.jit\ndef k(x_ptr, n):\n    offs = tl.arange(0, 128)\n    tl.load(x_ptr + offs, mask=offs < n)")
-    b = get_canonical_structure("import triton\nimport triton.language as tl\n@triton.jit\ndef q(y_ptr, m):\n    idx = tl.arange(0, 128)\n    tl.load(y_ptr + idx, mask=idx < m)")
+    a = get_canonical_structure(
+        "import triton\nimport triton.language as tl\n@triton.jit\ndef k(x_ptr, n):\n    offs = tl.arange(0, 128)\n    tl.load(x_ptr + offs, mask=offs < n)"
+    )
+    b = get_canonical_structure(
+        "import triton\nimport triton.language as tl\n@triton.jit\ndef q(y_ptr, m):\n    idx = tl.arange(0, 128)\n    tl.load(y_ptr + idx, mask=idx < m)"
+    )
     assert a == b
 
 

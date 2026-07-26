@@ -57,11 +57,7 @@ def assign_splits(
         if left_root != right_root:
             parents[right_root] = left_root
 
-    task_indexes = {
-        str(record["task_id"]): index
-        for index, record in enumerate(rows)
-        if record.get("task_id")
-    }
+    task_indexes = {str(record["task_id"]): index for index, record in enumerate(rows) if record.get("task_id")}
     identity_indexes: dict[str, int] = {}
     for index, record in enumerate(rows):
         parent_id = record.get("parent_id")
@@ -87,19 +83,11 @@ def assign_splits(
         identities = sorted({split_group_key(record) for record in group})
         group_key = "component:" + hashlib.sha256("\n".join(identities).encode()).hexdigest()
         reserved_splits = {
-            str(record["split"])
-            for record in group
-            if respect_existing and record.get("split") in {"eval", "held_out"}
+            str(record["split"]) for record in group if respect_existing and record.get("split") in {"eval", "held_out"}
         }
         if len(reserved_splits) > 1:
-            raise ValueError(
-                f"split component {group_key} mixes reserved splits {sorted(reserved_splits)}"
-            )
-        split = (
-            next(iter(reserved_splits))
-            if reserved_splits
-            else _stable_bucket(group_key, dev_fraction=dev_fraction)
-        )
+            raise ValueError(f"split component {group_key} mixes reserved splits {sorted(reserved_splits)}")
+        split = next(iter(reserved_splits)) if reserved_splits else _stable_bucket(group_key, dev_fraction=dev_fraction)
         for record in group:
             record["split"] = split
             record["split_group"] = group_key

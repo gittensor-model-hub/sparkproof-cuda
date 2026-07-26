@@ -122,9 +122,7 @@ except Exception as e:
         # calling do_bench.
         output = LAST_TIMING_MARKER_RE.sub("", TIMING_MARKER_RE.sub("", execution.output))
         if monitor_benchmark:
-            monitored_pattern = re.compile(
-                rf"SPARKPROOF_MONITORED_TIMING_{timing_nonce}\s*:\s*(\d+(?:\.\d+)?)"
-            )
+            monitored_pattern = re.compile(rf"SPARKPROOF_MONITORED_TIMING_{timing_nonce}\s*:\s*(\d+(?:\.\d+)?)")
             monitored = monitored_pattern.findall(execution.output)
             if monitored:
                 output += f"\nSPARKPROOF_TRUSTED_TIMING_MS: {monitored[-1]}\n"

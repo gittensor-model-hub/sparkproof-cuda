@@ -55,17 +55,13 @@ def verify_snapshot_against_manifest(
 
     actual_sha = sha256_file(snapshot_path)
     if actual_sha != expected_sha:
-        issues.append(
-            f"{MANIFEST_SNAPSHOT_SHA256_KEY} mismatch: manifest={expected_sha} file={actual_sha}"
-        )
+        issues.append(f"{MANIFEST_SNAPSHOT_SHA256_KEY} mismatch: manifest={expected_sha} file={actual_sha}")
 
     expected_rows = manifest.get(MANIFEST_SNAPSHOT_ROWS_KEY)
     if expected_rows is not None:
         actual_rows = count_jsonl_rows(snapshot_path)
         if int(expected_rows) != actual_rows:
-            issues.append(
-                f"{MANIFEST_SNAPSHOT_ROWS_KEY} mismatch: manifest={expected_rows} file={actual_rows}"
-            )
+            issues.append(f"{MANIFEST_SNAPSHOT_ROWS_KEY} mismatch: manifest={expected_rows} file={actual_rows}")
 
     expected_task_ids_sha = manifest.get(MANIFEST_TASK_IDS_SHA256_KEY)
     if isinstance(expected_task_ids_sha, str) and len(expected_task_ids_sha) == 64:

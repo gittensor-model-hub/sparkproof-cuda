@@ -27,9 +27,7 @@ def extract_detached_gpu_jwt(token: str) -> str | None:
     """Pull the NVIDIA-signed per-GPU claims JWT out of the SDK's composite token."""
     try:
         parsed = json.loads(token)
-        detached = next(
-            entry for entry in parsed if isinstance(entry, dict) and _REMOTE_GPU_CLAIMS_KEY in entry
-        )
+        detached = next(entry for entry in parsed if isinstance(entry, dict) and _REMOTE_GPU_CLAIMS_KEY in entry)
         return detached[_REMOTE_GPU_CLAIMS_KEY][0][1]
     except Exception:
         return None
@@ -45,9 +43,7 @@ def extract_device_jwts(token: str) -> dict[str, str]:
     devices: dict[str, str] = {}
     try:
         parsed = json.loads(token)
-        detached = next(
-            entry for entry in parsed if isinstance(entry, dict) and _REMOTE_GPU_CLAIMS_KEY in entry
-        )
+        detached = next(entry for entry in parsed if isinstance(entry, dict) and _REMOTE_GPU_CLAIMS_KEY in entry)
         for entry in detached[_REMOTE_GPU_CLAIMS_KEY]:
             if isinstance(entry, dict):
                 devices.update({str(k): str(v) for k, v in entry.items()})

@@ -10,6 +10,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Attested preference file in the bundle** (`sparkproof-triton-generate --export-preferences`):
+  correctness preference pairs can now be written into the bundle as `preferences.jsonl` and
+  **sha256-pinned in the manifest** (`preferences_sha256`, carried through the Blackwell
+  re-seal), so a validator re-checks them tamper-evidently like `prompts.jsonl` and they ship
+  in `proof/` for the SparkDistill DPO track. The rejected side is **secret-scanned** with the
+  release-gate patterns before writing, so a failing kernel that leaked an API key or host path
+  never publishes. The pin is optional — existing bundles are unaffected, and the check only
+  runs when a bundle carries it. (Deliberate follow-up: fold `preferences_sha256` into the
+  GPU/TDX attestation nonce so the rejected side is attestation-bound, not just sha-referenced.)
 - **Diff-style SFT export for repair turns** (`sparkproof-publish-dataset --repair-style diff`):
   multi-turn episodes re-emitted the whole ~100-line kernel on every repair even when <10% of lines
   changed. The new `diff` mode renders repair/optimize assistant turns as a unified diff against the

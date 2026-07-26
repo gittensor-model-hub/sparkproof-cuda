@@ -186,4 +186,5 @@ def test_proof_artifacts_list_matches_known_bundle_files():
         "prompts.jsonl",
         "trajectories.jsonl",
         "trajectories_raw.jsonl",
+        "preferences.jsonl",
     }

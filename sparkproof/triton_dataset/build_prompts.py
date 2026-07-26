@@ -27,6 +27,7 @@ from sparkproof.triton_dataset.task_policy import normalize_train_task
 from sparkproof.triton_dataset.mutator import iter_mutation_prompts
 from sparkproof.triton_dataset.torch_ops import iter_torch_translation_prompts
 
+
 def default_system(gpu_architecture: str = ARCH_BLACKWELL) -> str:
     return (
         f"You are a Triton 3.7.1 GPU kernel expert for {sm_label(gpu_architecture)}. "
@@ -34,7 +35,7 @@ def default_system(gpu_architecture: str = ARCH_BLACKWELL) -> str:
         "Write PORTABLE code: never add device / compute-capability / SM / architecture "
         "assertions or guards in the kernel or test — SparkProof attests the GPU separately and "
         "the code must run on whatever validation GPU executes it. "
-        "Always end with print(\"SPARKPROOF_TRITON_PASS\") after tests pass."
+        'Always end with print("SPARKPROOF_TRITON_PASS") after tests pass.'
     )
 
 
@@ -62,6 +63,7 @@ def reconcile_prompt_architecture(record: dict[str, Any], target_architecture: s
                 record[field] = value.replace(old_label, new_label)
     record["gpu_architecture"] = target_architecture
     return True
+
 
 # TritonBench YAML is eval-only — never include "yaml" in training sources.
 
@@ -191,10 +193,7 @@ def iter_all_prompts(
             enrich_api_pages=enrich_api_pages,
         )
         if strict_docs:
-            counts = {
-                kind: sum(1 for chunk in chunks if chunk.get("chunk_kind") == kind)
-                for kind in doc_kinds
-            }
+            counts = {kind: sum(1 for chunk in chunks if chunk.get("chunk_kind") == kind) for kind in doc_kinds}
             minimums = {
                 "api_symbol": 50,
                 "semantics": 1,
@@ -207,8 +206,7 @@ def iter_all_prompts(
             }
             if missing:
                 details = ", ".join(
-                    f"{kind}={actual} (minimum {minimum})"
-                    for kind, (actual, minimum) in sorted(missing.items())
+                    f"{kind}={actual} (minimum {minimum})" for kind, (actual, minimum) in sorted(missing.items())
                 )
                 raise RuntimeError(
                     f"incomplete pinned Triton documentation corpus: {details}; "

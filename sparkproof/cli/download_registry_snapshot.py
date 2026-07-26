@@ -53,9 +53,7 @@ def main(argv: list[str] | None = None) -> int:
                         "verified": True,
                         "snapshot_path": str(args.verify_only),
                         "rows_total": sum(
-                            1
-                            for line in args.verify_only.read_text(encoding="utf-8").splitlines()
-                            if line.strip()
+                            1 for line in args.verify_only.read_text(encoding="utf-8").splitlines() if line.strip()
                         ),
                         "sha256": manifest.get("accepted_registry_snapshot_sha256"),
                     },

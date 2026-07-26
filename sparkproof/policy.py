@@ -122,8 +122,7 @@ def validate_provider_model(provider: str, model: str) -> None:
         raise ValueError(f"unsupported provider {provider!r}, expected {sorted(ALLOWED_MODELS)}")
     if model not in ALLOWED_MODELS[provider]:
         raise ValueError(
-            f"unsupported model {model!r} for provider {provider!r}, "
-            f"expected {sorted(ALLOWED_MODELS[provider])}"
+            f"unsupported model {model!r} for provider {provider!r}, expected {sorted(ALLOWED_MODELS[provider])}"
         )
 
 
@@ -163,8 +162,7 @@ def validate_gateway_trajectory(record: dict[str, Any]) -> None:
         allowed_models = frozenset(policy.models_by_provider.values())
         if routed_model not in allowed_models:
             raise ValueError(
-                f"gateway_model {routed_model!r} not allowed for {gateway!r}; "
-                f"expected one of {sorted(allowed_models)}"
+                f"gateway_model {routed_model!r} not allowed for {gateway!r}; expected one of {sorted(allowed_models)}"
             )
         expected_slug = policy.models_by_provider.get(record["provider"])
         if routed_model != expected_slug:
@@ -183,9 +181,7 @@ def validate_gateway_trajectory(record: dict[str, Any]) -> None:
         if response_model:
             _validate_yunwu_response_slug(record["provider"], response_model)
     elif response_model and response_model != routed_model:
-        raise ValueError(
-            f"response model {response_model!r} does not match recorded gateway_model {routed_model!r}"
-        )
+        raise ValueError(f"response model {response_model!r} does not match recorded gateway_model {routed_model!r}")
 
     if gateway == GATEWAY_OPENROUTER:
         generation_id = meta.get("openrouter_generation_id")
@@ -194,9 +190,7 @@ def validate_gateway_trajectory(record: dict[str, Any]) -> None:
 
     reasoning_effort = meta.get("gateway_reasoning_effort") or meta.get("openrouter_reasoning_effort")
     if reasoning_effort is not None and reasoning_effort != REQUIRED_REASONING_EFFORT:
-        raise ValueError(
-            f"gateway_reasoning_effort must be {REQUIRED_REASONING_EFFORT!r}, got {reasoning_effort!r}"
-        )
+        raise ValueError(f"gateway_reasoning_effort must be {REQUIRED_REASONING_EFFORT!r}, got {reasoning_effort!r}")
 
 
 def validate_openrouter_trajectory(record: dict) -> None:

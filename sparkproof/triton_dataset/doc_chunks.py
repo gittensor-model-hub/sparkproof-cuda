@@ -53,18 +53,12 @@ def triton_docs_cache_path(name: str, *, ref: str | None = None) -> Path:
 
 def triton_language_rst_url(ref: str | None = None) -> str:
     ref = ref or _docs_ref()
-    return (
-        f"https://raw.githubusercontent.com/triton-lang/triton/{ref}/"
-        f"{TRITON_LANGUAGE_RST_PATH.as_posix()}"
-    )
+    return f"https://raw.githubusercontent.com/triton-lang/triton/{ref}/{TRITON_LANGUAGE_RST_PATH.as_posix()}"
 
 
 def triton_semantics_rst_url(ref: str | None = None) -> str:
     ref = ref or _docs_ref()
-    return (
-        f"https://raw.githubusercontent.com/triton-lang/triton/{ref}/"
-        f"{TRITON_SEMANTICS_RST_PATH.as_posix()}"
-    )
+    return f"https://raw.githubusercontent.com/triton-lang/triton/{ref}/{TRITON_SEMANTICS_RST_PATH.as_posix()}"
 
 
 def triton_tutorial_url(filename: str, ref: str | None = None) -> str:
@@ -196,9 +190,7 @@ def parse_triton_language_rst(content: str, *, source: str) -> list[dict]:
                             "section_id": f"api_tl_{stripped}",
                             "title": stripped,
                             "content": (
-                                f"Category: {category}\n"
-                                f"API: {target_api}\n"
-                                f"Symbol: {stripped} (triton.language)"
+                                f"Category: {category}\nAPI: {target_api}\nSymbol: {stripped} (triton.language)"
                             ),
                             "target_api": target_api,
                             "doc_category": category,
@@ -393,9 +385,7 @@ def load_all_doc_chunks(
     if CHUNK_API_SYMBOL in allowed:
         rst_path = resolve_triton_language_rst(doc_dir=doc_dir, fetch=auto_fetch)
         if rst_path is not None:
-            api_chunks = parse_triton_language_rst(
-                rst_path.read_text(encoding="utf-8"), source=rst_path.name
-            )
+            api_chunks = parse_triton_language_rst(rst_path.read_text(encoding="utf-8"), source=rst_path.name)
             from sparkproof.triton_dataset.doc_api_pages import enrich_api_symbol_chunks
 
             chunks.extend(
@@ -410,9 +400,7 @@ def load_all_doc_chunks(
     if CHUNK_SEMANTICS in allowed:
         sem_path = resolve_triton_semantics_rst(doc_dir=doc_dir, fetch=auto_fetch)
         if sem_path is not None:
-            chunks.extend(
-                parse_triton_semantics_rst(sem_path.read_text(encoding="utf-8"), source=sem_path.name)
-            )
+            chunks.extend(parse_triton_semantics_rst(sem_path.read_text(encoding="utf-8"), source=sem_path.name))
 
     if CHUNK_TUTORIAL in allowed:
         for filename, path in resolve_tutorial_files(doc_dir=doc_dir, fetch=auto_fetch):

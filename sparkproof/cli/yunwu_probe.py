@@ -21,9 +21,7 @@ from sparkproof.gateways import (
 )
 from sparkproof.policy import REQUIRED_REASONING_EFFORT
 
-_ANTHROPIC_PREFS = (
-    "claude-fable-5",
-)
+_ANTHROPIC_PREFS = ("claude-fable-5",)
 _OPENAI_PREFS = (
     "gpt-5.6-sol",
     "gpt-5.6",

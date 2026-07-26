@@ -136,18 +136,14 @@ def format_summary(report: dict[str, Any]) -> str:
     teacher = report.get("teacher")
     if teacher:
         rate = teacher["teacher_pass_rate"]
-        lines.append(
-            f"  teacher winners:       {teacher['teacher_winners']}/{teacher['prompts_run']} ({rate:.1%})"
-        )
+        lines.append(f"  teacher winners:       {teacher['teacher_winners']}/{teacher['prompts_run']} ({rate:.1%})")
         for src, stats in teacher.get("by_source", {}).items():
             w, r = stats["winners"], stats["run"]
             lines.append(f"    {src}: {w}/{r} ({(w / r if r else 0):.1%})")
     prove = report.get("prove")
     if prove:
         rate = prove["prove_pass_rate"]
-        lines.append(
-            f"  Blackwell proved:      {prove['proved_passed']}/{prove['validated']} ({rate:.1%})"
-        )
+        lines.append(f"  Blackwell proved:      {prove['proved_passed']}/{prove['validated']} ({rate:.1%})")
         for src, stats in prove.get("by_source", {}).items():
             p, r = stats["passed"], stats["run"]
             lines.append(f"    {src}: {p}/{r} ({(p / r if r else 0):.1%})")

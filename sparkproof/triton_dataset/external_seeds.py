@@ -194,10 +194,7 @@ def iter_records(spec: str, *, splits: list[str] | None = None) -> Iterator[dict
     try:
         from datasets import load_dataset
     except ImportError as exc:
-        raise RuntimeError(
-            "loading Hugging Face datasets requires the publish extra: "
-            "uv sync --extra publish"
-        ) from exc
+        raise RuntimeError("loading Hugging Face datasets requires the publish extra: uv sync --extra publish") from exc
 
     if splits:
         for split in splits:
@@ -277,12 +274,7 @@ def _row_pytorch_fields(row: dict[str, Any]) -> tuple[str, str, Any] | None:
     """Return (pytorch_code, entry_point, uuid) or None if not a usable seed row."""
     if _blocked_source_label(row.get("source")) or _blocked_source_label(row.get("origin")):
         return None
-    code = (
-        row.get("pytorch_problem")
-        or row.get("python_code")
-        or row.get("pytorch_code")
-        or ""
-    )
+    code = row.get("pytorch_problem") or row.get("python_code") or row.get("pytorch_code") or ""
     code = str(code).strip()
     if not code:
         return None

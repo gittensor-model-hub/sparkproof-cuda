@@ -14,7 +14,9 @@ from sparkproof.gpu.architecture import (
 
 
 def test_detects_blackwell_workstation_and_datacenter():
-    assert detect_gpu_architecture(name="RTX PRO 6000 Blackwell", major=12, minor=0, total_memory_gb=96) == ARCH_BLACKWELL
+    assert (
+        detect_gpu_architecture(name="RTX PRO 6000 Blackwell", major=12, minor=0, total_memory_gb=96) == ARCH_BLACKWELL
+    )
     assert detect_gpu_architecture(name="NVIDIA B200", major=10, minor=0, total_memory_gb=180) == ARCH_BLACKWELL
 
 

@@ -81,8 +81,7 @@ def require_supported_gpu(device_index: int = 0) -> dict[str, Any]:
 
     if not torch.cuda.is_available():
         raise RuntimeError(
-            "CUDA GPU required — SparkProof Triton datasets must be validated on "
-            "Blackwell or Hopper H100/H200 hardware"
+            "CUDA GPU required — SparkProof Triton datasets must be validated on Blackwell or Hopper H100/H200 hardware"
         )
     if device_index >= torch.cuda.device_count():
         raise RuntimeError(f"CUDA device {device_index} not found")

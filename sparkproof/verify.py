@@ -94,9 +94,7 @@ def verify_generation_config(manifest: dict[str, Any]) -> list[str]:
     return issues
 
 
-def verify_trajectory_request_hashes(
-    trajectories: list[dict[str, Any]], manifest: dict[str, Any]
-) -> list[str]:
+def verify_trajectory_request_hashes(trajectories: list[dict[str, Any]], manifest: dict[str, Any]) -> list[str]:
     issues: list[str] = []
     try:
         gen = manifest_generation_config(manifest)
@@ -172,9 +170,7 @@ def verify_tdx_attestation(bundle_dir: Path, *, production: bool = True) -> list
     # alone is miner-editable and must not rebind a genuine quote to another nonce.
     quote_report_data = extract_report_data_from_quote(quote_b64)
     if quote_report_data is None:
-        return [
-            "gpu_attestation.tdx quote_b64 is too short or unparseable to extract REPORTDATA"
-        ]
+        return ["gpu_attestation.tdx quote_b64 is too short or unparseable to extract REPORTDATA"]
     expected = tdx_report_data(nonce).hex()
     if quote_report_data.lower() != expected:
         return [
@@ -311,13 +307,10 @@ def verify_raw_to_verified_consistency(
     reports = _load_trajectories(report_path)
     expected_raw = manifest.get("raw_sample_count")
     if expected_raw is not None and len(raw) != expected_raw:
-        issues.append(
-            f"raw_sample_count mismatch: manifest={expected_raw} trajectories_raw.jsonl={len(raw)}"
-        )
+        issues.append(f"raw_sample_count mismatch: manifest={expected_raw} trajectories_raw.jsonl={len(raw)}")
     if len(reports) != len(raw):
         issues.append(
-            f"validation_report.jsonl row count ({len(reports)}) does not match "
-            f"trajectories_raw.jsonl ({len(raw)})"
+            f"validation_report.jsonl row count ({len(reports)}) does not match trajectories_raw.jsonl ({len(raw)})"
         )
 
     passing_indices: list[int] = []
@@ -363,7 +356,9 @@ def verify_raw_to_verified_consistency(
     return issues
 
 
-def verify_bundle(bundle_dir: Path, *, require_gpu_attestation: bool = True, production: bool | None = None) -> dict[str, Any]:
+def verify_bundle(
+    bundle_dir: Path, *, require_gpu_attestation: bool = True, production: bool | None = None
+) -> dict[str, Any]:
     manifest_path = bundle_dir / "manifest.json"
     trajectories_path = bundle_dir / "trajectories.jsonl"
     prompts_path = bundle_dir / "prompts.jsonl"
@@ -478,6 +473,16 @@ def verify_bundle(bundle_dir: Path, *, require_gpu_attestation: bool = True, pro
     if prompts_path.exists():
         if sha256_file(str(prompts_path)) != manifest.get("prompts_sha256"):
             issues.append("prompts.jsonl sha256 does not match manifest.prompts_sha256")
+
+    # Optional DPO preference file: only bundles that pin it carry the check, so
+    # existing bundles are unaffected. When pinned it is tamper-evident like prompts.jsonl.
+    pinned_preferences = manifest.get("preferences_sha256")
+    if pinned_preferences is not None:
+        preferences_path = bundle_dir / "preferences.jsonl"
+        if not preferences_path.exists():
+            issues.append("manifest pins preferences_sha256 but preferences.jsonl is missing")
+        elif sha256_file(str(preferences_path)) != pinned_preferences:
+            issues.append("preferences.jsonl sha256 does not match manifest.preferences_sha256")
 
     return {
         "verified": len(issues) == 0,

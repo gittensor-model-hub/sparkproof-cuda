@@ -277,17 +277,23 @@ def test_optimize_ran_but_base_won_is_not_labeled_optimize(monkeypatch):
             metadata={"usage": {"completion_tokens": 10}},
         )
 
-    monkeypatch.setattr(
-        "sparkproof.triton_dataset.multi_candidate.generate_via_gateway", fake_generate
-    )
+    monkeypatch.setattr("sparkproof.triton_dataset.multi_candidate.generate_via_gateway", fake_generate)
 
     validator = _SeqValidator(
         [
             {"passed": False, "fail_reason": "runtime_error", "stages": {"compile_execute": {"output_tail": "boom"}}},
             # repaired base: strong speedup.
-            {"passed": True, "stages": {}, "benchmark": {"correctness_pass_rate": 1.0, "normalized_speedup": 2.0, "composite_score": 0.8}},
+            {
+                "passed": True,
+                "stages": {},
+                "benchmark": {"correctness_pass_rate": 1.0, "normalized_speedup": 2.0, "composite_score": 0.8},
+            },
             # optimize candidate: passes but strictly worse → base stays the winner.
-            {"passed": True, "stages": {}, "benchmark": {"correctness_pass_rate": 1.0, "normalized_speedup": 1.0, "composite_score": 0.5}},
+            {
+                "passed": True,
+                "stages": {},
+                "benchmark": {"correctness_pass_rate": 1.0, "normalized_speedup": 1.0, "composite_score": 0.5},
+            },
         ]
     )
 
@@ -331,6 +337,8 @@ def test_prompts_discourage_arch_guards_and_validator_hacks():
     assert "root cause" in feedback
     assert "do not pass by" in feedback and "assertion" in feedback
 
-    repair = _repair_prompt("```python\nassert torch.cuda.get_device_capability()==(9,0)\n```",
-                            {"fail_reason": "compile_execute_failed", "stages": {}}).lower()
+    repair = _repair_prompt(
+        "```python\nassert torch.cuda.get_device_capability()==(9,0)\n```",
+        {"fail_reason": "compile_execute_failed", "stages": {}},
+    ).lower()
     assert "root cause" in repair and "do not pass by" in repair

@@ -210,7 +210,15 @@ def test_forged_device_token_fails(keypair):
             ["JWT", "outer-wrapper-ignored"],
             {
                 "REMOTE_GPU_CLAIMS": [
-                    ["JWT", jwt.encode({"iss": "https://nras.attestation.nvidia.com", "iat": int(time.time())}, private, algorithm="ES384", headers={"kid": "nras-test-key"})],
+                    [
+                        "JWT",
+                        jwt.encode(
+                            {"iss": "https://nras.attestation.nvidia.com", "iat": int(time.time())},
+                            private,
+                            algorithm="ES384",
+                            headers={"kid": "nras-test-key"},
+                        ),
+                    ],
                     {"GPU-0": forged_device},
                 ]
             },
