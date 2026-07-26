@@ -46,6 +46,7 @@ FORBIDDEN_LAUNCHER_CALLS = frozenset(
 STREAM_INJECTION_MARKERS = ("torch.cuda.stream(", "torch.cuda.Stream(", ".record_stream(")
 TIMING_PATCH_TARGETS = frozenset({"do_bench", "synchronize", "Event", "elapsed_time"})
 
+
 def _resolve_dotted(expr: ast.AST, aliases: dict[str, str]) -> str | None:
     """Alias-resolved dotted name of an attribute/name expression (e.g. torch.matmul)."""
     if isinstance(expr, ast.Attribute):
@@ -122,7 +123,9 @@ def _is_pass_only_body(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool
     body = [
         node
         for node in function.body
-        if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str))
+        if not (
+            isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+        )
     ]
     return len(body) == 1 and isinstance(body[0], ast.Pass)
 
@@ -141,9 +144,7 @@ def detect_torch_fallbacks(code: str) -> list[str]:
 
     aliases = _import_aliases(tree)
     functions = {
-        node.name: node
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        node.name: node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     }
     jit_names = {name for name, node in functions.items() if _is_triton_jit(node, aliases)}
 
@@ -155,11 +156,7 @@ def detect_torch_fallbacks(code: str) -> list[str]:
     for name, function in functions.items():
         if name in jit_names:
             continue
-        if any(
-            _launched_kernel(node, jit_names)
-            for node in ast.walk(function)
-            if isinstance(node, ast.Call)
-        ):
+        if any(_launched_kernel(node, jit_names) for node in ast.walk(function) if isinstance(node, ast.Call)):
             launchers.add(name)
 
     if not launchers:
@@ -195,23 +192,18 @@ def detect_torch_fallbacks(code: str) -> list[str]:
                 issues.append(f"forbidden launcher fallback in {function_name}: {name}")
             elif name in local_forbidden:
                 issues.append(
-                    f"forbidden launcher fallback in {function_name}: "
-                    f"{local_forbidden[name]} (via alias {name!r})"
+                    f"forbidden launcher fallback in {function_name}: {local_forbidden[name]} (via alias {name!r})"
                 )
             # getattr(torch/F, "matmul")(...) — dynamic dispatch to dodge the static check.
             if name == "getattr" and node.args:
                 base = _resolve_dotted(node.args[0], aliases)
                 if base in _TORCH_COMPUTE_ROOTS:
-                    issues.append(
-                        f"{function_name} uses getattr on {base} to reach compute dynamically"
-                    )
+                    issues.append(f"{function_name} uses getattr on {base} to reach compute dynamically")
             # functools.partial(torch.matmul, ...) — forbidden op hidden behind a partial.
             if name in {"functools.partial", "partial"} and node.args:
                 inner = _resolve_dotted(node.args[0], aliases)
                 if inner in FORBIDDEN_LAUNCHER_CALLS:
-                    issues.append(
-                        f"forbidden launcher fallback in {function_name}: {inner} (via functools.partial)"
-                    )
+                    issues.append(f"forbidden launcher fallback in {function_name}: {inner} (via functools.partial)")
 
     return issues
 

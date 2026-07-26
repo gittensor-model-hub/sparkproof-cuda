@@ -22,7 +22,12 @@ from sparkproof.triton_dataset.orchestrate import run_dataset_generation_step
 from sparkproof.triton_dataset.reference_kernels import REFERENCE_KERNELS, VECTOR_ADD_VALID
 from sparkproof.triton_dataset.release_gate import check_trajectory_row
 from sparkproof.triton_dataset.schema import PromptValidationError, validate_prompt_record
-from sparkproof.triton_dataset.self_evolve import EVOLUTION_OPS, apply_evolution, evolve_parent, evolve_verified_trajectory
+from sparkproof.triton_dataset.self_evolve import (
+    EVOLUTION_OPS,
+    apply_evolution,
+    evolve_parent,
+    evolve_verified_trajectory,
+)
 from sparkproof.triton_dataset.task_policy import FORBIDDEN_TRAINING_ORIGINS, assert_trainable_task
 
 
@@ -407,13 +412,25 @@ def test_mine_failure_to_tasks_falls_back_to_tags_when_task_family_missing():
 
 
 def test_mine_failure_to_tasks_respects_n():
-    failure = {"task_id": "f", "task_origin": "torch_op", "split": "train", "failure_class": "compile_error", "task_family": "relu"}
+    failure = {
+        "task_id": "f",
+        "task_origin": "torch_op",
+        "split": "train",
+        "failure_class": "compile_error",
+        "task_family": "relu",
+    }
     assert len(mine_failure_to_tasks(failure, n=1)) == 1
     assert len(mine_failure_to_tasks(failure, n=3)) == 3
 
 
 def test_mined_tasks_are_trainable():
-    failure = {"task_id": "f", "task_origin": "torch_op", "split": "train", "failure_class": "compile_error", "task_family": "relu"}
+    failure = {
+        "task_id": "f",
+        "task_origin": "torch_op",
+        "split": "train",
+        "failure_class": "compile_error",
+        "task_family": "relu",
+    }
     for task in mine_failure_to_tasks(failure):
         assert_trainable_task(task)
 

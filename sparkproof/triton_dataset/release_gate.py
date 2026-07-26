@@ -180,7 +180,13 @@ def run_release_gate(
     for i, traj in enumerate(trajectories):
         issues = check_trajectory_row(traj, decon)
         if issues:
-            blocked.append({"index": i, "task_id": (traj.get("metadata") or {}).get("prompt_meta", {}).get("task_id"), "issues": issues})
+            blocked.append(
+                {
+                    "index": i,
+                    "task_id": (traj.get("metadata") or {}).get("prompt_meta", {}).get("task_id"),
+                    "issues": issues,
+                }
+            )
             blocked_indices.add(i)
 
     verified_rows = [traj for i, traj in enumerate(trajectories) if i not in blocked_indices]

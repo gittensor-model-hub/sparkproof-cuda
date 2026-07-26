@@ -45,9 +45,7 @@ def test_verify_gpu_attestation_accepts_matching_nonce(tmp_path: Path):
     (tmp_path / "trajectories_raw.jsonl").write_text(json.dumps(raw[0]) + "\n")
     manifest = {"prompts_sha256": "prompts-hash", "gpu_profile": {}}
     nonce = dataset_attestation_nonce("prompts-hash", sha256_hex(canonical_json_bytes(raw)))
-    (tmp_path / "gpu_attestation.json").write_text(
-        json.dumps({"passed": True, "nonce": nonce, "gpu_profile": {}})
-    )
+    (tmp_path / "gpu_attestation.json").write_text(json.dumps({"passed": True, "nonce": nonce, "gpu_profile": {}}))
 
     assert verify_gpu_attestation(tmp_path, manifest) == []
 
@@ -56,9 +54,7 @@ def test_verify_gpu_attestation_flags_swapped_trajectories_raw(tmp_path: Path):
     raw = [make_trajectory("anthropic", "claude-fable-5")]
     manifest = {"prompts_sha256": "prompts-hash", "gpu_profile": {}}
     nonce = dataset_attestation_nonce("prompts-hash", sha256_hex(canonical_json_bytes(raw)))
-    (tmp_path / "gpu_attestation.json").write_text(
-        json.dumps({"passed": True, "nonce": nonce, "gpu_profile": {}})
-    )
+    (tmp_path / "gpu_attestation.json").write_text(json.dumps({"passed": True, "nonce": nonce, "gpu_profile": {}}))
     # trajectories_raw.jsonl written AFTER attestation, with different content than
     # what the nonce was bound to — must be flagged, not silently accepted.
     swapped = [make_trajectory("openai", "gpt-5.6")]
@@ -85,6 +81,42 @@ def test_verify_local_bundle_with_allow_unattested(tmp_path: Path):
     assert report["verified"] is True
     assert report["issues"] == []
     assert report["gateway"] == GATEWAY
+
+
+def test_verify_bundle_checks_pinned_preferences(tmp_path: Path):
+    trajectories = [make_trajectory("anthropic", "claude-fable-5"), make_trajectory("openai", "gpt-5.6")]
+    prompts = tmp_path / "prompts.jsonl"
+    prompts.write_text(json.dumps({"prompt": "2+2?"}) + "\n")
+    bundle_dir = tmp_path / "bundle"
+    bundle_dir.mkdir()
+    pref_path = bundle_dir / "preferences.jsonl"
+    pref_path.write_text(
+        json.dumps({"prompt": "p", "chosen": "good", "rejected": "bad", "metadata": {"pair_type": "correctness"}})
+        + "\n",
+        encoding="utf-8",
+    )
+    manifest = build_manifest(
+        trajectories,
+        prompts_sha256=sha256_file(str(prompts)),
+        openrouter_generation_config=TEST_GEN_CONFIG,
+        preferences_sha256=sha256_file(str(pref_path)),
+    ).to_dict()
+    write_bundle(out_dir=bundle_dir, trajectories=trajectories, manifest=manifest, prompts_path=prompts)
+    assert manifest["preferences_sha256"]
+
+    # Matching pin verifies.
+    assert verify_bundle(bundle_dir, require_gpu_attestation=False)["verified"] is True
+
+    # Tampered preferences.jsonl is caught (tamper-evident like prompts.jsonl).
+    pref_path.write_text("tampered\n", encoding="utf-8")
+    report = verify_bundle(bundle_dir, require_gpu_attestation=False)
+    assert not report["verified"]
+    assert any("preferences.jsonl sha256" in issue for issue in report["issues"])
+
+    # Pinned but missing is caught too.
+    pref_path.unlink()
+    report = verify_bundle(bundle_dir, require_gpu_attestation=False)
+    assert any("preferences.jsonl is missing" in issue for issue in report["issues"])
 
 
 def test_verify_rejects_wrong_model(tmp_path: Path):
@@ -132,9 +164,7 @@ def test_verify_tdx_attestation_grandfathers_legacy_without_tdx_key(tmp_path: Pa
 
 
 def test_verify_tdx_attestation_rejects_explicit_null_tdx(tmp_path: Path):
-    (tmp_path / "gpu_attestation.json").write_text(
-        json.dumps({"passed": True, "nonce": "a" * 64, "tdx": None})
-    )
+    (tmp_path / "gpu_attestation.json").write_text(json.dumps({"passed": True, "nonce": "a" * 64, "tdx": None}))
     issues = verify_tdx_attestation(tmp_path, production=True)
     assert any("tdx required" in issue for issue in issues)
 
@@ -250,9 +280,7 @@ def test_verify_manifest_policy_reads_architecture_from_gpu_profile_fallback():
 def test_verify_bundle_fails_closed_on_malformed_manifest(tmp_path: Path):
     """An adversarial/corrupt manifest must yield verified=False, never crash the verifier."""
     (tmp_path / "manifest.json").write_text("{ this is not valid json")
-    (tmp_path / "trajectories.jsonl").write_text(
-        json.dumps(make_trajectory("anthropic", "claude-fable-5")) + "\n"
-    )
+    (tmp_path / "trajectories.jsonl").write_text(json.dumps(make_trajectory("anthropic", "claude-fable-5")) + "\n")
     report = verify_bundle(tmp_path, require_gpu_attestation=False)
     assert report["verified"] is False
     assert any("invalid json" in i.lower() for i in report["issues"])
@@ -261,9 +289,7 @@ def test_verify_bundle_fails_closed_on_malformed_manifest(tmp_path: Path):
 def test_verify_bundle_fails_closed_on_manifest_missing_keys(tmp_path: Path):
     """A sparkproof-2 manifest missing required keys is rejected, not a KeyError crash."""
     (tmp_path / "manifest.json").write_text(json.dumps({"version": "sparkproof-2"}))
-    (tmp_path / "trajectories.jsonl").write_text(
-        json.dumps(_verified_v2("anthropic", "claude-fable-5")) + "\n"
-    )
+    (tmp_path / "trajectories.jsonl").write_text(json.dumps(_verified_v2("anthropic", "claude-fable-5")) + "\n")
     report = verify_bundle(tmp_path, require_gpu_attestation=False)
     assert report["verified"] is False  # and no exception was raised
 
@@ -271,9 +297,7 @@ def test_verify_bundle_fails_closed_on_manifest_missing_keys(tmp_path: Path):
 def test_verify_trajectories_v2_detects_tampered_committed_field():
     """Mutating a Merkle-committed field after proving must fail verification."""
     traj = _verified_v2("anthropic", "claude-fable-5", prompt="write add kernel")
-    manifest = _sparkproof2_manifest(
-        sample_count=1, merkle_root=merkle_root([verified_sample_leaf_hash(traj)])
-    )
+    manifest = _sparkproof2_manifest(sample_count=1, merkle_root=merkle_root([verified_sample_leaf_hash(traj)]))
     assert verify_trajectories_v2([traj], manifest) == []
 
     tampered = dict(traj)

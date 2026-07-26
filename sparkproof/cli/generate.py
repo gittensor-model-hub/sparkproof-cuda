@@ -51,9 +51,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="skip Triton validation (dev only — not valid for production)",
     )
-    parser.add_argument(
-        "--gpu", type=int, default=0, help="CUDA device for validation (Blackwell or Hopper H100/H200)"
-    )
+    parser.add_argument("--gpu", type=int, default=0, help="CUDA device for validation (Blackwell or Hopper H100/H200)")
     parser.add_argument("--benchmark", action="store_true", help="require benchmark score floor during validation")
     parser.add_argument(
         "--min-pass-rate",

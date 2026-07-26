@@ -95,8 +95,7 @@ def _post_chat(
             if not _is_retryable(e) or attempt >= retries:
                 if _is_retryable(e):
                     raise GatewayTransientError(
-                        f"{gateway} request failed after {retries + 1} attempt(s) "
-                        f"(timeout={read_timeout}s): {e}"
+                        f"{gateway} request failed after {retries + 1} attempt(s) (timeout={read_timeout}s): {e}"
                     ) from e
                 raise
 

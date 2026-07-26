@@ -193,12 +193,8 @@ def verify_bundle_online(
     from an unrecognized guest is rejected.
     """
     manifest = json.loads((bundle_dir / "manifest.json").read_text())
-    issues = verify_attestation_signature(
-        bundle_dir, manifest, jwk_client=jwk_client, require_measurement=strict
-    )
-    issues.extend(
-        verify_tdx_attestation_signature(bundle_dir, strict=strict, mrtd_allowlist=mrtd_allowlist)
-    )
+    issues = verify_attestation_signature(bundle_dir, manifest, jwk_client=jwk_client, require_measurement=strict)
+    issues.extend(verify_tdx_attestation_signature(bundle_dir, strict=strict, mrtd_allowlist=mrtd_allowlist))
 
     generation_checked = False
     if openrouter_api_key:

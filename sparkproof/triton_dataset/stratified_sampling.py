@@ -27,12 +27,7 @@ def catalog_sha256(records: list[dict[str, Any]]) -> str:
 
 def bucket_key(record: dict[str, Any]) -> tuple[str, str]:
     source = record.get("source") or record.get("origin") or "unknown"
-    family = (
-        record.get("task_family")
-        or record.get("category")
-        or record.get("target_api")
-        or "unknown"
-    )
+    family = record.get("task_family") or record.get("category") or record.get("target_api") or "unknown"
     return (str(source), str(family))
 
 

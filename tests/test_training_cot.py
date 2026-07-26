@@ -44,9 +44,7 @@ def launch(x, y):
 print("SPARKPROOF_TRITON_PASS")
 ```"""
 
-FABLE_RESOLVE_RESPONSE = (
-    "Tile along the leading dimension with masked loads/stores.\n\n" + SOL_KERNEL
-)
+FABLE_RESOLVE_RESPONSE = "Tile along the leading dimension with masked loads/stores.\n\n" + SOL_KERNEL
 
 
 def test_encrypted_reasoning_is_not_usable_for_training():
@@ -227,7 +225,9 @@ def test_recover_fable_explain_keeps_sol_code_when_resolve_fails(monkeypatch):
 
 
 def test_generate_best_of_n_recovers_cot_when_sol_wins(monkeypatch):
-    def fake_generate(*, provider, prompt, gateway="openrouter", max_tokens=2048, temperature=0.7, system=None, **kwargs):
+    def fake_generate(
+        *, provider, prompt, gateway="openrouter", max_tokens=2048, temperature=0.7, system=None, **kwargs
+    ):
         if provider == "openai":
             return gateway_record_from_prompt(
                 gateway=gateway,
@@ -303,7 +303,9 @@ def test_generate_best_of_n_recovers_cot_when_sol_wins(monkeypatch):
 def test_generate_best_of_n_keeps_winner_when_cot_recovery_fails(monkeypatch):
     """A transient CoT-recovery failure must not discard the verified Sol winner."""
 
-    def fake_generate(*, provider, prompt, gateway="openrouter", max_tokens=2048, temperature=0.7, system=None, **kwargs):
+    def fake_generate(
+        *, provider, prompt, gateway="openrouter", max_tokens=2048, temperature=0.7, system=None, **kwargs
+    ):
         if provider == "openai":
             return gateway_record_from_prompt(
                 gateway=gateway,

@@ -35,9 +35,9 @@ def capture_ir_artifacts(
             matches = sorted(dump_dir.rglob(f"*.{suffix}"))
             if matches:
                 # Keep bundle metadata bounded while retaining the generated IR.
-                artifacts[suffix] = "\n\n".join(
-                    path.read_text(encoding="utf-8", errors="replace") for path in matches
-                )[-250_000:]
+                artifacts[suffix] = "\n\n".join(path.read_text(encoding="utf-8", errors="replace") for path in matches)[
+                    -250_000:
+                ]
         return {
             "available": bool(artifacts),
             "artifacts": artifacts,

@@ -148,3 +148,35 @@ def write_dpo_jsonl(path: Path, pairs: Iterable[dict[str, Any]]) -> int:
             f.write(json.dumps(pair, ensure_ascii=False) + "\n")
             count += 1
     return count
+
+
+def _pair_has_secret(pair: dict[str, Any]) -> bool:
+    """True if either side of a preference pair leaks a secret / host path."""
+    from sparkproof.triton_dataset.release_gate import _SECRET_PATTERNS
+
+    blob = f"{pair.get('chosen', '')}\n{pair.get('rejected', '')}"
+    return any(pattern.search(blob) for _label, pattern in _SECRET_PATTERNS)
+
+
+def write_preferences_into_bundle(
+    adjudication_rows: Iterable[dict[str, Any]],
+    out_dir: Path,
+    *,
+    filename: str = "preferences.jsonl",
+) -> tuple[Path, str, int] | None:
+    """Build correctness preference pairs and write them into a bundle for pinning.
+
+    Returns ``(path, sha256, count)`` — the file bytes hashed the same way `verify` checks
+    them (`sparkproof.hashing.sha256_file`) — or ``None`` when no usable pair survives. Any
+    pair whose chosen/rejected code matches a secret pattern (the release-gate scanner) is
+    dropped, so a failing kernel that leaked an API key or host path never ships in `proof/`.
+    """
+    from sparkproof.hashing import sha256_file
+
+    pairs = [pair for pair in export_correctness_jsonl(adjudication_rows) if not _pair_has_secret(pair)]
+    if not pairs:
+        return None
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / filename
+    write_dpo_jsonl(path, pairs)
+    return path, sha256_file(str(path)), len(pairs)

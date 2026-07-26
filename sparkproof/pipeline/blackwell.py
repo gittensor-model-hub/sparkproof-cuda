@@ -30,10 +30,7 @@ def _write_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
 
 
 def _has_validation_stage(records: list[dict[str, Any]], stage: str) -> bool:
-    return any(
-        stage in ((record.get("sparkproof_validation") or {}).get("stages") or {})
-        for record in records
-    )
+    return any(stage in ((record.get("sparkproof_validation") or {}).get("stages") or {}) for record in records)
 
 
 def prove_blackwell_bundle(
@@ -121,11 +118,15 @@ def prove_blackwell_bundle(
         )
 
     attestation_hash = gpu_attestation.token_sha256() if gpu_attestation and gpu_attestation.passed else None
-    gen_config = prior_manifest.get("generation_config") or prior_manifest.get("openrouter_generation_config") or {
-        "reasoning_effort": "xhigh",
-        "max_tokens": 2048,
-        "temperature": 0.7,
-    }
+    gen_config = (
+        prior_manifest.get("generation_config")
+        or prior_manifest.get("openrouter_generation_config")
+        or {
+            "reasoning_effort": "xhigh",
+            "max_tokens": 2048,
+            "temperature": 0.7,
+        }
+    )
     manifest = build_manifest_v2(
         verified,
         prompts_sha256=prompts_sha256 or "",
@@ -136,6 +137,9 @@ def prove_blackwell_bundle(
         gateway=prior_manifest.get("gateway"),
         attestation_hash=attestation_hash,
         sampling=prior_manifest.get("sampling"),
+        # Carry the pre-attestation preferences.jsonl pin through the re-seal so a
+        # DPO preference file stays sha256-pinned (and verify-checked) in the v2 manifest.
+        preferences_sha256=prior_manifest.get("preferences_sha256"),
     ).to_dict()
 
     _write_jsonl(bundle_dir / "validation_report.jsonl", validation_reports)
@@ -143,9 +147,7 @@ def prove_blackwell_bundle(
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
 
     if gpu_attestation is not None:
-        (bundle_dir / "gpu_attestation.json").write_text(
-            json.dumps(gpu_attestation.to_dict(), indent=2) + "\n"
-        )
+        (bundle_dir / "gpu_attestation.json").write_text(json.dumps(gpu_attestation.to_dict(), indent=2) + "\n")
 
     return {
         "verified_count": len(verified),

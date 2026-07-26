@@ -17,7 +17,12 @@ from sparkproof.manifest import build_manifest
 from sparkproof.pipeline.blackwell import prove_blackwell_bundle
 from sparkproof.triton_dataset.build_prompts import reconcile_prompt_architecture
 from sparkproof.triton_dataset.decontaminate import TritonDecontaminator
-from sparkproof.triton_dataset.dpo_export import enrich_adjudication_with_responses, write_dpo_jsonl, export_dpo_jsonl
+from sparkproof.triton_dataset.dpo_export import (
+    enrich_adjudication_with_responses,
+    export_dpo_jsonl,
+    write_dpo_jsonl,
+    write_preferences_into_bundle,
+)
 from sparkproof.triton_dataset.failure_miner import mine_failure_to_tasks, record_failure
 from sparkproof.triton_dataset.multi_candidate import generate_best_of_n
 from sparkproof.triton_dataset.orchestrate import run_dataset_generation_step
@@ -119,6 +124,12 @@ def main(argv: list[str] | None = None) -> int:
         help="write optimization preference pairs from adjudication to this jsonl path",
     )
     parser.add_argument("--dpo-min-speedup", type=float, default=0.03)
+    parser.add_argument(
+        "--export-preferences",
+        action="store_true",
+        help="write correctness preference pairs (verified vs failing) into the bundle as "
+        "preferences.jsonl and sha256-pin them in the manifest (secret-scanned, shipped in proof/)",
+    )
     parser.add_argument("--no-gpu-attest", action="store_true")
     parser.add_argument("--skip-blackwell", action="store_true")
     parser.add_argument("--allow-empty", action="store_true", help="development only: allow a run with zero winners")
@@ -181,8 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     completed_task_ids = {
         row.get("base_task_id") or row.get("task_id")
         for row in adjudication
-        if (row.get("base_task_id") or row.get("task_id"))
-        and row.get("status") not in TRANSIENT_ADJUDICATION_STATUSES
+        if (row.get("base_task_id") or row.get("task_id")) and row.get("status") not in TRANSIENT_ADJUDICATION_STATUSES
     }
     evolved_tasks: list[dict] = []
     run_id = args.run_id or args.out.name
@@ -351,8 +361,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if arch_reconciled:
         print(
-            f"retargeted {arch_reconciled} prompt(s) to the validating GPU architecture "
-            f"{validating_architecture!r}",
+            f"retargeted {arch_reconciled} prompt(s) to the validating GPU architecture {validating_architecture!r}",
             file=sys.stderr,
         )
 
@@ -378,12 +387,26 @@ def main(argv: list[str] | None = None) -> int:
     if sampling_report_path.is_file():
         sampling_provenance = json.loads(sampling_report_path.read_text(encoding="utf-8"))
         sampling_provenance["generation_run_seed"] = run_seed
+    preferences_sha256 = None
+    if args.export_preferences:
+        enriched_preferences = enrich_adjudication_with_responses(adjudication, checkpoint_path=trajectory_checkpoint)
+        written_preferences = write_preferences_into_bundle(enriched_preferences, args.out)
+        if written_preferences is not None:
+            pref_path, preferences_sha256, pref_count = written_preferences
+            print(f"wrote {pref_count} correctness preference pairs to {pref_path}", file=sys.stderr)
+        else:
+            print(
+                "warning: no correctness preference pair (need a verified and a validated-failing candidate)",
+                file=sys.stderr,
+            )
+
     manifest = build_manifest(
         trajectories,
         prompts_sha256=sha256_file(str(args.prompts)),
         openrouter_generation_config=gen_config,
         gateway=gateway,
         sampling=sampling_provenance,
+        preferences_sha256=preferences_sha256,
     ).to_dict()
 
     write_bundle(
@@ -393,9 +416,7 @@ def main(argv: list[str] | None = None) -> int:
         prompts_path=args.prompts,
     )
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "adjudication.jsonl").write_text(
-        "".join(json.dumps(row) + "\n" for row in adjudication)
-    )
+    (args.out / "adjudication.jsonl").write_text("".join(json.dumps(row) + "\n" for row in adjudication))
 
     if args.export_dpo:
         enriched = enrich_adjudication_with_responses(

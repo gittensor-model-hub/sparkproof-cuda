@@ -14,9 +14,7 @@ def test_identical_prompt_is_an_exact_duplicate():
     accepted = [_row("a1", "Write a relu kernel", "print(1)", "relu")]
     registry = NoveltyRegistry.from_rows(accepted)
 
-    report = compute_novelty_report(
-        [_row("b1", "Write a relu kernel", "print(2)", "relu")], registry
-    )
+    report = compute_novelty_report([_row("b1", "Write a relu kernel", "print(2)", "relu")], registry)
     assert report.exact_duplicate_rows == 1
     assert report.novel_verified_rows == 0
 
@@ -25,9 +23,7 @@ def test_identical_code_is_an_exact_duplicate_even_with_different_prompt_text():
     accepted = [_row("a1", "Write a relu kernel please", "print(1)", "relu")]
     registry = NoveltyRegistry.from_rows(accepted)
 
-    report = compute_novelty_report(
-        [_row("b1", "Please write a kernel for relu", "print(1)", "relu")], registry
-    )
+    report = compute_novelty_report([_row("b1", "Please write a kernel for relu", "print(1)", "relu")], registry)
     assert report.exact_duplicate_rows == 1
 
 
@@ -35,9 +31,7 @@ def test_same_family_different_code_is_a_near_duplicate():
     accepted = [_row("a1", "Write a relu kernel", "print(1)", "relu")]
     registry = NoveltyRegistry.from_rows(accepted)
 
-    report = compute_novelty_report(
-        [_row("b1", "Implement ReLU activation in Triton", "print(999)", "relu")], registry
-    )
+    report = compute_novelty_report([_row("b1", "Implement ReLU activation in Triton", "print(999)", "relu")], registry)
     assert report.exact_duplicate_rows == 0
     assert report.near_duplicate_rows == 1
 
@@ -46,9 +40,7 @@ def test_unrelated_row_is_novel():
     accepted = [_row("a1", "Write a relu kernel", "print(1)", "relu")]
     registry = NoveltyRegistry.from_rows(accepted)
 
-    report = compute_novelty_report(
-        [_row("b1", "Write a flash attention kernel", "print(999)", "attention")], registry
-    )
+    report = compute_novelty_report([_row("b1", "Write a flash attention kernel", "print(999)", "attention")], registry)
     assert report.novel_verified_rows == 1
     assert report.exact_duplicate_rows == 0
     assert report.near_duplicate_rows == 0
@@ -115,7 +107,9 @@ def test_same_prompt_same_gpu_architecture_remains_exact_duplicate():
 
 
 def test_fingerprint_row_ignores_absent_response():
-    fp = fingerprint_row({"task_id": "p1", "prompt": "Write a kernel", "metadata": {"prompt_meta": {"category": "relu"}}})
+    fp = fingerprint_row(
+        {"task_id": "p1", "prompt": "Write a kernel", "metadata": {"prompt_meta": {"category": "relu"}}}
+    )
     assert fp.assistant_ast_hash is None
     assert fp.prompt_hash
 

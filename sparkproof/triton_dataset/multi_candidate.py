@@ -187,9 +187,7 @@ def _run_optimize_pass(
         print(f"optimize pass failed, keeping verified kernel: {error}", file=sys.stderr)
         if opt_turn_index is not None:
             del turns[opt_turn_index:]
-        return _OptimizeOutcome(
-            base_record, base_validation, used=False, selected=False, improved=False, error=error
-        )
+        return _OptimizeOutcome(base_record, base_validation, used=False, selected=False, improved=False, error=error)
 
     if record_episode:
         turns.append(_assistant_episode_turn(opt_record, opt_validation, kind="optimize"))
@@ -203,9 +201,7 @@ def _run_optimize_pass(
                 dict(opt_record), opt_validation, used=True, selected=True, improved=improved, error=None
             )
     # The optimize pass ran but the base kernel remains the winner.
-    return _OptimizeOutcome(
-        base_record, base_validation, used=True, selected=False, improved=False, error=None
-    )
+    return _OptimizeOutcome(base_record, base_validation, used=True, selected=False, improved=False, error=None)
 
 
 def generate_with_repair(
@@ -344,9 +340,7 @@ def generate_with_repair(
                 preserve_prior_request_sha256_as=preserve_as,
             )
             usage = (
-                (stamped.get("metadata") or {}).get("usage")
-                or (final_record.get("metadata") or {}).get("usage")
-                or {}
+                (stamped.get("metadata") or {}).get("usage") or (final_record.get("metadata") or {}).get("usage") or {}
             )
             output_tokens = output_token_count(usage)
             score = acceptance_score(final_validation, output_tokens=output_tokens)

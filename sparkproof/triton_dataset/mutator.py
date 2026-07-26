@@ -146,7 +146,7 @@ def build_mutation_prompt(
         user = (
             "The following Triton 3.7.1 kernel fails or is numerically wrong. "
             "Diagnose the bug and return corrected, runnable code with a torch.allclose test. "
-            "End with: print(\"SPARKPROOF_TRITON_PASS\"). "
+            'End with: print("SPARKPROOF_TRITON_PASS"). '
             "Do NOT pass BLOCK= to the kernel launch when @triton.autotune is used.\n\n"
             f"```python\n{broken}\n```"
         )

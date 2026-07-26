@@ -41,6 +41,7 @@ def _write_cache(path: Path, content: str) -> Path:
     path.write_text(content, encoding="utf-8")
     return path
 
+
 def api_page_base_url() -> str | None:
     """Return an operator-pinned API HTML mirror; moving ``main`` is never implicit."""
     configured = os.environ.get("SPARKPROOF_TRITON_API_PAGE_BASE", "").strip()
@@ -60,8 +61,7 @@ def api_page_html_url(symbol: str) -> str:
     base = api_page_base_url()
     if base is None:
         raise ValueError(
-            "remote API enrichment requires SPARKPROOF_TRITON_API_PAGE_BASE "
-            "pointing to a version-pinned mirror"
+            "remote API enrichment requires SPARKPROOF_TRITON_API_PAGE_BASE pointing to a version-pinned mirror"
         )
     return f"{base}/triton.language.{symbol}.html"
 

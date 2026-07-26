@@ -57,11 +57,15 @@ def test_api_unit_registry_excludes_fp4_for_hopper():
 
 def test_mutation_prompts_swap_wording_and_stamp_architecture():
     prompt = build_mutation_prompt(
-        task_id="t1", valid_kernel="@triton.autotune(x)\n@triton.jit\ndef f(): pass\n", gpu_architecture=ARCH_HOPPER_H100
+        task_id="t1",
+        valid_kernel="@triton.autotune(x)\n@triton.jit\ndef f(): pass\n",
+        gpu_architecture=ARCH_HOPPER_H100,
     )
     # optimization-branch mutation triggers on autotune-stripping kernels
     all_prompts = iter_mutation_prompts(
-        task_id="t1", valid_kernel="@triton.autotune(x)\n@triton.jit\ndef f(): pass\n", gpu_architecture=ARCH_HOPPER_H100
+        task_id="t1",
+        valid_kernel="@triton.autotune(x)\n@triton.jit\ndef f(): pass\n",
+        gpu_architecture=ARCH_HOPPER_H100,
     )
     assert all(p["gpu_architecture"] == ARCH_HOPPER_H100 for p in all_prompts)
     opt_prompt = next(p for p in all_prompts if p["category"] == "optimization")

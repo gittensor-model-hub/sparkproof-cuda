@@ -27,6 +27,7 @@ from sparkproof.triton_dataset.dpo_export import (
     export_correctness_jsonl,
     export_dpo_jsonl,
     export_preference_jsonl,
+    write_preferences_into_bundle,
 )
 from sparkproof.triton_dataset.error_capture import capture_execution_error, enrich_mutation_prompt
 from sparkproof.triton_dataset.ir_artifacts import capture_ir_artifacts
@@ -399,6 +400,50 @@ def test_export_preference_jsonl_dispatch():
     assert len(both) == len(opt) + len(corr)
     with pytest.raises(ValueError):
         export_preference_jsonl(rows, pair_type="bogus")
+
+
+def _correctness_adjudication(rejected_response: str = "broken kernel"):
+    return [
+        {
+            "task_id": "t",
+            "prompt": "Write a Triton relu",
+            "candidates": [
+                {"passed": True, "response": "verified kernel", "validation": {"passed": True, "code_sha256": "aa"}},
+                {
+                    "passed": False,
+                    "response": rejected_response,
+                    "validation": {"passed": False, "code_sha256": "bb", "fail_reason": "compile"},
+                },
+            ],
+        }
+    ]
+
+
+def test_write_preferences_into_bundle(tmp_path):
+    from sparkproof.hashing import sha256_file
+
+    out = tmp_path / "bundle"
+    result = write_preferences_into_bundle(_correctness_adjudication(), out)
+    assert result is not None
+    path, sha, count = result
+    assert path == out / "preferences.jsonl"
+    assert count == 1
+    # Hashed exactly the way verify checks it.
+    assert sha == sha256_file(str(path))
+    row = json.loads(path.read_text(encoding="utf-8").strip().splitlines()[0])
+    assert row["metadata"]["pair_type"] == "correctness"
+
+
+def test_write_preferences_drops_secret_leaking_pairs(tmp_path):
+    # The only pair leaks an API key on the rejected side -> nothing is written to proof/.
+    rows = _correctness_adjudication(rejected_response="oops sk-ABCDEFGHIJKLMNOPQRST leaked")
+    assert write_preferences_into_bundle(rows, tmp_path / "bundle") is None
+
+
+def test_proof_artifacts_includes_preferences():
+    from sparkproof.publish.hf_dataset import PROOF_ARTIFACTS
+
+    assert "preferences.jsonl" in PROOF_ARTIFACTS
 
 
 def test_checkpoint_backfill_uses_original_prompt_without_faking_candidates(tmp_path):

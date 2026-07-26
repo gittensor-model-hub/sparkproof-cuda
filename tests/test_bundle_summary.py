@@ -28,17 +28,14 @@ def test_summarize_bundle_with_adjudication_and_validation(tmp_path: Path):
         },
         {
             "provider": "openai",
-            "metadata": {"prompt_meta": {"task_id": "sem_x", "source": "doc_semantics", "category": "doc_explain_implement"}},
+            "metadata": {
+                "prompt_meta": {"task_id": "sem_x", "source": "doc_semantics", "category": "doc_explain_implement"}
+            },
         },
     ]
-    (bundle / "trajectories_raw.jsonl").write_text(
-        "\n".join(json.dumps(r) for r in raw) + "\n", encoding="utf-8"
-    )
+    (bundle / "trajectories_raw.jsonl").write_text("\n".join(json.dumps(r) for r in raw) + "\n", encoding="utf-8")
     (bundle / "validation_report.jsonl").write_text(
-        json.dumps({"validation": {"passed": True}})
-        + "\n"
-        + json.dumps({"validation": {"passed": False}})
-        + "\n",
+        json.dumps({"validation": {"passed": True}}) + "\n" + json.dumps({"validation": {"passed": False}}) + "\n",
         encoding="utf-8",
     )
     (bundle / "trajectories.jsonl").write_text(json.dumps(raw[0]) + "\n", encoding="utf-8")

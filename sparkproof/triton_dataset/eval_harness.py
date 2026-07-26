@@ -33,7 +33,9 @@ def _collect_environment() -> dict[str, str]:
             # (see SparkDistill/tritonbench/bench_config.py); this is just the
             # environment record attached to the eval report.
             env["gpu"] = torch.cuda.get_device_name(0)
-            env["compute_capability"] = f"{torch.cuda.get_device_capability(0)[0]}.{torch.cuda.get_device_capability(0)[1]}"
+            env["compute_capability"] = (
+                f"{torch.cuda.get_device_capability(0)[0]}.{torch.cuda.get_device_capability(0)[1]}"
+            )
             env["cuda"] = torch.version.cuda or "unknown"
         env["pytorch"] = torch.__version__
     except ImportError:

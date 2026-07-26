@@ -8,7 +8,9 @@ def _catalog() -> list[dict]:
     for i in range(20):
         records.append({"task_id": f"doc_{i}", "prompt": f"doc {i}", "source": "api_doc", "task_family": f"fam{i % 4}"})
     for i in range(15):
-        records.append({"task_id": f"mut_{i}", "prompt": f"mutation {i}", "source": "mutation", "task_family": f"kernel{i % 6}"})
+        records.append(
+            {"task_id": f"mut_{i}", "prompt": f"mutation {i}", "source": "mutation", "task_family": f"kernel{i % 6}"}
+        )
     for i in range(17):
         records.append({"task_id": f"top_{i}", "prompt": f"torch {i}", "source": "torch_op", "task_family": f"op{i}"})
     return records
