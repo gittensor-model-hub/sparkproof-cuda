@@ -23,6 +23,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (Follow-up: pin `preferences.jsonl` in the bundle manifest + fold into the GPU/TDX
   attestation nonce so the rejected side is attested, not just sha-referenced.)
 
+
+### Changed
+- **Prompts steer teachers to portable, non-hacky kernels (dataset-quality fix)**: analysis of the
+  merged `sparkproof-mining` set showed repairs that "passed" by *deleting a hardware/SM
+  architecture assertion* the model had added (e.g. a kernel prompted "for Hopper SM90" that then
+  failed on the real SM120 validation GPU). The generation system prompt + structured
+  `IMPLEMENTATION` requirements now instruct teachers to **write portable code with no device /
+  compute-capability / SM / architecture asserts** (SparkProof attests the GPU separately), and the
+  repair prompts (`validator_feedback_content`, `_repair_prompt`) now tell the model to **fix the
+  root cause — not pass by deleting assertions, weakening the `torch.allclose` test, or loosening
+  tolerances**. Prompt-only change; no trust/hash-boundary impact. Improves generation quality for
+  every miner immediately.
+
 ## [0.2.0] — 2026-07-25
 
 Security-hardening release from a whole-project audit. Production dataset acceptance now

@@ -88,6 +88,8 @@ def _repair_prompt(broken_response: str, validation: dict[str, Any]) -> str:
         "Your prior Triton 3.7.1 answer failed hardware validation.\n"
         f"Failure: {fail}\n"
         f"Trace tail:\n{tail[-1500:]}\n\n"
+        "Fix the actual root cause. Do NOT pass by deleting device/architecture/SM assertions, "
+        "weakening the torch.allclose test, or loosening tolerances.\n"
         "Return corrected **complete runnable Python** (kernel + launcher + torch.allclose test).\n\n"
         f"```python\n{extract_code(broken_response)}\n```"
     )
