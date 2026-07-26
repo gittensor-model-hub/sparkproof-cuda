@@ -1,4 +1,4 @@
-"""Export optimization preference pairs for SparkDistill DPO."""
+"""Export preference pairs (optimization + correctness) for SparkDistill DPO."""
 
 from __future__ import annotations
 
@@ -6,7 +6,10 @@ import json
 from pathlib import Path
 from typing import Any, Iterable
 
-from sparkproof.triton_dataset.benchmark_pairs import preference_pairs_from_adjudication
+from sparkproof.triton_dataset.benchmark_pairs import (
+    correctness_pairs_from_adjudication,
+    preference_pairs_from_adjudication,
+)
 
 
 def load_adjudication(path: Path) -> list[dict[str, Any]]:
@@ -59,18 +62,24 @@ def enrich_adjudication_with_responses(
     return enriched
 
 
-def export_dpo_jsonl(
-    adjudication_rows: Iterable[dict[str, Any]],
-    *,
-    min_speedup: float = 0.03,
-) -> list[dict[str, Any]]:
+def _normalize_adjudication_rows(adjudication_rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Flatten orchestrated rows (``{"results": [...]}``) to a flat per-task list."""
     normalized: list[dict[str, Any]] = []
     for row in adjudication_rows:
         if isinstance(row.get("results"), list):
             normalized.extend(result for result in row["results"] if isinstance(result, dict))
         else:
             normalized.append(row)
-    pairs = preference_pairs_from_adjudication(normalized, min_speedup=min_speedup)
+    return normalized
+
+
+def export_dpo_jsonl(
+    adjudication_rows: Iterable[dict[str, Any]],
+    *,
+    min_speedup: float = 0.03,
+) -> list[dict[str, Any]]:
+    """Optimization pairs: faster-passing (chosen) vs slower-passing (rejected)."""
+    pairs = preference_pairs_from_adjudication(_normalize_adjudication_rows(adjudication_rows), min_speedup=min_speedup)
     return [
         {
             "prompt": pair["prompt"],
@@ -86,6 +95,49 @@ def export_dpo_jsonl(
         }
         for pair in pairs
     ]
+
+
+def export_correctness_jsonl(
+    adjudication_rows: Iterable[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Correctness pairs: hardware-verified (chosen) vs validated-failing (rejected).
+
+    Needs no benchmark timings — the preference signal is the pass/fail verdict from GPU
+    validation. ``metadata`` carries both code hashes and the rejected failure reason.
+    """
+    pairs = correctness_pairs_from_adjudication(_normalize_adjudication_rows(adjudication_rows))
+    return [
+        {
+            "prompt": pair["prompt"],
+            "chosen": pair["chosen"],
+            "rejected": pair["rejected"],
+            "metadata": {
+                "task_id": pair["task_id"],
+                "pair_type": pair["pair_type"],
+                "chosen_code_sha256": pair["chosen_code_sha256"],
+                "rejected_code_sha256": pair["rejected_code_sha256"],
+                "rejected_fail_reason": pair["rejected_fail_reason"],
+            },
+        }
+        for pair in pairs
+    ]
+
+
+def export_preference_jsonl(
+    adjudication_rows: Iterable[dict[str, Any]],
+    *,
+    pair_type: str = "optimization",
+    min_speedup: float = 0.03,
+) -> list[dict[str, Any]]:
+    """Dispatch to the optimization and/or correctness exporter(s) by ``pair_type``."""
+    rows = list(adjudication_rows)
+    if pair_type == "optimization":
+        return export_dpo_jsonl(rows, min_speedup=min_speedup)
+    if pair_type == "correctness":
+        return export_correctness_jsonl(rows)
+    if pair_type == "both":
+        return export_dpo_jsonl(rows, min_speedup=min_speedup) + export_correctness_jsonl(rows)
+    raise ValueError(f"unknown pair_type {pair_type!r} (expected optimization, correctness, or both)")
 
 
 def write_dpo_jsonl(path: Path, pairs: Iterable[dict[str, Any]]) -> int:
