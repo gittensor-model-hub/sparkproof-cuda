@@ -14,10 +14,20 @@ from sparkproof.triton_dataset.adversarial_harness import (
     run_adversarial_execution,
 )
 from sparkproof.triton_dataset.anti_cheat import analyze_anti_cheat, detect_torch_fallbacks
-from sparkproof.triton_dataset.benchmark_pairs import build_preference_pair, preference_pairs_from_adjudication
+from sparkproof.triton_dataset.benchmark_pairs import (
+    build_correctness_pair,
+    build_preference_pair,
+    correctness_pairs_from_adjudication,
+    preference_pairs_from_adjudication,
+)
 from sparkproof.triton_dataset.build_prompts import build_prompts_file
 from sparkproof.triton_dataset.dataset_split import assign_splits, split_group_key, summarize_splits
-from sparkproof.triton_dataset.dpo_export import enrich_adjudication_with_responses, export_dpo_jsonl
+from sparkproof.triton_dataset.dpo_export import (
+    enrich_adjudication_with_responses,
+    export_correctness_jsonl,
+    export_dpo_jsonl,
+    export_preference_jsonl,
+)
 from sparkproof.triton_dataset.error_capture import capture_execution_error, enrich_mutation_prompt
 from sparkproof.triton_dataset.ir_artifacts import capture_ir_artifacts
 from sparkproof.triton_dataset.multi_candidate import _client_value, acceptance_score, generate_best_of_n
@@ -152,9 +162,7 @@ def test_anti_cheat_rejects_do_bench_monkeypatch():
 
 
 def test_adversarial_wrapper_keeps_candidate_at_module_scope():
-    wrapped = build_adversarial_wrapper(
-        "torch.manual_seed(42)\nx = 1\nprint('SPARKPROOF_TRITON_PASS')"
-    )
+    wrapped = build_adversarial_wrapper("torch.manual_seed(42)\nx = 1\nprint('SPARKPROOF_TRITON_PASS')")
     assert "\nx = 1\n" in wrapped
     assert "manual_seed(42)" not in wrapped
     assert "SPARKPROOF_ADVERSARIAL_SEED_PASS" in wrapped
@@ -240,16 +248,12 @@ def test_preference_pairs_from_adjudication():
                 {
                     "passed": True,
                     "response": "winner",
-                    "validation": {
-                        "benchmark": {"timing_ms": 5.0, "timing_method": "monitored_triton_do_bench"}
-                    },
+                    "validation": {"benchmark": {"timing_ms": 5.0, "timing_method": "monitored_triton_do_bench"}},
                 },
                 {
                     "passed": True,
                     "response": "loser",
-                    "validation": {
-                        "benchmark": {"timing_ms": 7.0, "timing_method": "monitored_triton_do_bench"}
-                    },
+                    "validation": {"benchmark": {"timing_ms": 7.0, "timing_method": "monitored_triton_do_bench"}},
                 },
             ],
         }
@@ -301,6 +305,102 @@ def test_orchestrated_adjudication_exports_dpo_pairs():
     assert pairs[0]["chosen"] == "fast"
 
 
+def test_build_correctness_pair_requires_rejected_code_hash():
+    chosen = {"response": "good", "validation": {"passed": True, "code_sha256": "a"}}
+    # Infra/gateway failure produced no code -> no code_sha256 -> not a usable rejected side.
+    rejected_no_code = {"response": "bad", "validation": {"passed": False}}
+    assert build_correctness_pair(task_id="t", prompt="p", chosen=chosen, rejected=rejected_no_code) is None
+    rejected = {"response": "bad", "validation": {"passed": False, "code_sha256": "b", "fail_reason": "compile"}}
+    pair = build_correctness_pair(task_id="t", prompt="p", chosen=chosen, rejected=rejected)
+    assert pair is not None
+    assert pair["pair_type"] == "correctness"
+    assert pair["chosen_code_sha256"] == "a"
+    assert pair["rejected_code_sha256"] == "b"
+    assert pair["rejected_fail_reason"] == "compile"
+
+
+def test_correctness_pairs_from_adjudication():
+    rows = [
+        {
+            "task_id": "translate_relu",
+            "prompt": "Write a Triton relu",
+            "candidates": [
+                {"passed": True, "response": "verified kernel", "validation": {"passed": True, "code_sha256": "aa"}},
+                {
+                    "passed": False,
+                    "response": "broken kernel",
+                    "validation": {"passed": False, "code_sha256": "bb", "fail_reason": "compile_execute"},
+                },
+            ],
+        }
+    ]
+    pairs = correctness_pairs_from_adjudication(rows)
+    assert len(pairs) == 1
+    assert pairs[0]["chosen"] == "verified kernel"
+    assert pairs[0]["rejected"] == "broken kernel"
+
+    exported = export_correctness_jsonl(rows)
+    assert exported[0]["chosen"] == "verified kernel"
+    assert exported[0]["metadata"]["pair_type"] == "correctness"
+    assert exported[0]["metadata"]["rejected_code_sha256"] == "bb"
+
+
+def test_correctness_pairs_need_both_passed_and_failed():
+    both_passed = [
+        {
+            "task_id": "t",
+            "prompt": "p",
+            "candidates": [
+                {"passed": True, "response": "a", "validation": {"passed": True, "code_sha256": "1"}},
+                {"passed": True, "response": "b", "validation": {"passed": True, "code_sha256": "2"}},
+            ],
+        }
+    ]
+    assert correctness_pairs_from_adjudication(both_passed) == []
+
+
+def test_export_preference_jsonl_dispatch():
+    rows = [
+        {
+            "task_id": "t",
+            "prompt": "Optimize matmul",
+            "candidates": [
+                {
+                    "passed": True,
+                    "response": "fast",
+                    "validation": {
+                        "passed": True,
+                        "code_sha256": "aa",
+                        "benchmark": {"timing_ms": 5.0, "timing_method": "monitored_triton_do_bench"},
+                    },
+                },
+                {
+                    "passed": True,
+                    "response": "slow",
+                    "validation": {
+                        "passed": True,
+                        "code_sha256": "bb",
+                        "benchmark": {"timing_ms": 7.0, "timing_method": "monitored_triton_do_bench"},
+                    },
+                },
+                {
+                    "passed": False,
+                    "response": "broken",
+                    "validation": {"passed": False, "code_sha256": "cc", "fail_reason": "compile"},
+                },
+            ],
+        }
+    ]
+    opt = export_preference_jsonl(rows, pair_type="optimization", min_speedup=0.01)
+    corr = export_preference_jsonl(rows, pair_type="correctness")
+    both = export_preference_jsonl(rows, pair_type="both", min_speedup=0.01)
+    assert [p["metadata"]["pair_type"] for p in opt] == ["optimization"]
+    assert [p["metadata"]["pair_type"] for p in corr] == ["correctness"]
+    assert len(both) == len(opt) + len(corr)
+    with pytest.raises(ValueError):
+        export_preference_jsonl(rows, pair_type="bogus")
+
+
 def test_checkpoint_backfill_uses_original_prompt_without_faking_candidates(tmp_path):
     checkpoint = tmp_path / "checkpoint.jsonl"
     checkpoint.write_text(
@@ -325,9 +425,36 @@ def test_checkpoint_backfill_uses_original_prompt_without_faking_candidates(tmp_
 
 def test_dataset_split_keeps_ancestry_groups_together():
     records = [
-        {"task_id": "m1", "source": "mutation", "task_family": "softmax", "mutation_reason": "mask", "split": "train", "prompt": "p", "origin": "mutation", "category": "debugging"},
-        {"task_id": "m2", "source": "mutation", "task_family": "softmax", "mutation_reason": "mask", "split": "train", "prompt": "p", "origin": "mutation", "category": "debugging"},
-        {"task_id": "t1", "source": "torch_op", "task_family": "gelu", "torch_reference": "gelu", "split": "train", "prompt": "p", "origin": "torch_op", "category": "translation"},
+        {
+            "task_id": "m1",
+            "source": "mutation",
+            "task_family": "softmax",
+            "mutation_reason": "mask",
+            "split": "train",
+            "prompt": "p",
+            "origin": "mutation",
+            "category": "debugging",
+        },
+        {
+            "task_id": "m2",
+            "source": "mutation",
+            "task_family": "softmax",
+            "mutation_reason": "mask",
+            "split": "train",
+            "prompt": "p",
+            "origin": "mutation",
+            "category": "debugging",
+        },
+        {
+            "task_id": "t1",
+            "source": "torch_op",
+            "task_family": "gelu",
+            "torch_reference": "gelu",
+            "split": "train",
+            "prompt": "p",
+            "origin": "torch_op",
+            "category": "translation",
+        },
     ]
     assert split_group_key(records[0]) == split_group_key(records[1])
     split_records = assign_splits(records, dev_fraction=0.5)
@@ -419,10 +546,7 @@ def test_benchmark_wrapper_strips_forged_last_timing_marker(monkeypatch):
     def fake_run(source, **kwargs):
         return PythonExecution(
             returncode=0,
-            stdout=(
-                "SPARKPROOF_TRITON_PASS\n"
-                "SPARKPROOF_LAST_TIMING_MS: 0.000001\n"
-            ),
+            stdout=("SPARKPROOF_TRITON_PASS\nSPARKPROOF_LAST_TIMING_MS: 0.000001\n"),
             stderr="",
         )
 
@@ -561,7 +685,9 @@ def test_error_capture_classifies_timeout_as_runtime_error(monkeypatch):
 
 
 def test_generate_best_of_n_preserves_original_prompt_for_checkpoint_recovery(monkeypatch):
-    def fake_generate(*, prompt, provider, max_tokens=2048, temperature=0.7, system=None, gateway="openrouter", **kwargs):
+    def fake_generate(
+        *, prompt, provider, max_tokens=2048, temperature=0.7, system=None, gateway="openrouter", **kwargs
+    ):
         return gateway_record_from_prompt(
             gateway=gateway,
             provider=provider,
@@ -698,11 +824,7 @@ def test_enriched_prompt_build_has_unique_ids_and_split_metadata(tmp_path):
         assign_dev_splits=True,
         dev_fraction=0.2,
     )
-    records = [
-        json.loads(line)
-        for line in out.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    records = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert count == len(records) == 66
     assert len({record["task_id"] for record in records}) == count
     assert all(record.get("split_group") for record in records)
@@ -732,12 +854,8 @@ def test_build_prompts_file_generates_and_persists_run_seed_when_omitted(tmp_pat
 def test_build_prompts_file_same_run_seed_replays_byte_identical_prompts(tmp_path):
     first_out = tmp_path / "first.jsonl"
     second_out = tmp_path / "second.jsonl"
-    build_prompts_file(
-        first_out, sources=frozenset({"mutation", "torch_op"}), limit=10, run_seed="replay-seed"
-    )
-    build_prompts_file(
-        second_out, sources=frozenset({"mutation", "torch_op"}), limit=10, run_seed="replay-seed"
-    )
+    build_prompts_file(first_out, sources=frozenset({"mutation", "torch_op"}), limit=10, run_seed="replay-seed")
+    build_prompts_file(second_out, sources=frozenset({"mutation", "torch_op"}), limit=10, run_seed="replay-seed")
     assert first_out.read_text(encoding="utf-8") == second_out.read_text(encoding="utf-8")
 
 

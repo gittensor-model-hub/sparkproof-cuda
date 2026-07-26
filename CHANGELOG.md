@@ -9,6 +9,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Correctness preference pairs for DPO** (`triton_dataset/benchmark_pairs.py`,
+  `dpo_export.py`, `sparkproof-export-dpo --pair-type`): the DPO exporter previously built
+  only *optimization* pairs (faster-vs-slower, both passing, requires monitored timings).
+  It now also builds *correctness* pairs — `chosen` = a hardware-verified kernel, `rejected`
+  = a validated-failing one — straight from the per-task candidate verdicts already retained
+  in `adjudication.jsonl`, needing no benchmark timings. The preference signal is grounded in
+  GPU validation rather than a human label. Infra/gateway failures (which produce no
+  `code_sha256`) are excluded so only real failing kernels become a training signal, and each
+  pair carries `chosen_code_sha256` / `rejected_code_sha256` so a verifier can tie `chosen`
+  back to a Merkle-committed verified leaf. Export via `--pair-type {optimization,correctness,both}`.
+  (Follow-up: pin `preferences.jsonl` in the bundle manifest + fold into the GPU/TDX
+  attestation nonce so the rejected side is attested, not just sha-referenced.)
+
 ## [0.2.0] — 2026-07-25
 
 Security-hardening release from a whole-project audit. Production dataset acceptance now
