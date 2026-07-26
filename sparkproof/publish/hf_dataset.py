@@ -7,7 +7,9 @@ from pathlib import Path
 from typing import Any
 
 
-def trajectory_to_messages_record(trajectory: dict[str, Any]) -> dict[str, Any] | None:
+def trajectory_to_messages_record(
+    trajectory: dict[str, Any], *, repair_style: str = "full"
+) -> dict[str, Any] | None:
     if not trajectory.get("response"):
         return None
     validation = trajectory.get("sparkproof_validation") or {}
@@ -54,10 +56,12 @@ def trajectory_to_messages_record(trajectory: dict[str, Any]) -> dict[str, Any] 
 
     # Multi-turn episodes are the high-value SFT form (fail→critique→fix→optimize).
     if trajectory_has_episode(trajectory):
-        messages = episode_to_messages((trajectory.get("metadata") or {})["episode"])
+        messages = episode_to_messages((trajectory.get("metadata") or {})["episode"], repair_style=repair_style)
         # Ensure system matches trajectory system when present.
         if system and messages and messages[0].get("role") == "system":
             messages[0] = {"role": "system", "content": system}
+        if repair_style == "diff":
+            meta["repair_style"] = "diff"
         return {"messages": messages, "metadata": meta}
 
     reasoning = normalize_training_reasoning(trajectory.get("reasoning"))
@@ -123,6 +127,7 @@ def publish_bundle_to_hf(
     private: bool = False,
     split: str = "train",
     include_proof: bool = True,
+    repair_style: str = "full",
 ) -> str:
     from datasets import Dataset
     from huggingface_hub import HfApi
@@ -133,7 +138,7 @@ def publish_bundle_to_hf(
 
     rows: list[dict[str, Any]] = []
     for traj in load_trajectories_jsonl(traj_path):
-        row = trajectory_to_messages_record(traj)
+        row = trajectory_to_messages_record(traj, repair_style=repair_style)
         if row:
             rows.append(row)
 

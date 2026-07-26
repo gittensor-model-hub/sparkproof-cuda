@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Diff-style SFT export for repair turns** (`sparkproof-publish-dataset --repair-style diff`):
+  multi-turn episodes re-emitted the whole ~100-line kernel on every repair even when <10% of lines
+  changed. The new `diff` mode renders repair/optimize assistant turns as a unified diff against the
+  previous attempt (keeping the `<think>` rationale), cutting repair-turn size ~23% on the current
+  merged data (much more for small-diff repairs). `full` (default) is unchanged. Export-view only —
+  the raw/attested `trajectories.jsonl`, `code_sha256`, and Merkle leaves keep the complete code.
 - **External corpus → task seeds** (`sparkproof-import-external-tasks`): import
   [KernelBook](https://huggingface.co/datasets/GPUMODE/KernelBook),
   [opus multi-turn traces](https://huggingface.co/datasets/ppbhatt500/kernelbook-opus4.8-multiturn-traces),

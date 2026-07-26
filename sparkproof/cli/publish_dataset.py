@@ -40,6 +40,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--dataset-version", default="triton-distill-v0.2")
     parser.add_argument(
+        "--repair-style",
+        choices=["full", "diff"],
+        default="full",
+        help="multi-turn repair turns as full runnable code (default) or a unified diff "
+        "against the previous attempt (token-efficient; the final verified code is unchanged)",
+    )
+    parser.add_argument(
         "--registry-snapshot",
         type=Path,
         default=None,
@@ -86,7 +93,12 @@ def main(argv: list[str] | None = None) -> int:
                 registry_snapshot_path=registry_snapshot_path,
             )
 
-        url = publish_bundle_to_hf(bundle_dir=args.bundle, repo_id=args.repo_id, private=args.private)
+        url = publish_bundle_to_hf(
+            bundle_dir=args.bundle,
+            repo_id=args.repo_id,
+            private=args.private,
+            repair_style=args.repair_style,
+        )
     except (FileNotFoundError, ImportError, RuntimeError, ValueError) as exc:
         print(f"publish failed: {exc}", file=sys.stderr)
         return 1
