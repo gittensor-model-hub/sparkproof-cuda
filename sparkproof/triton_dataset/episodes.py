@@ -7,6 +7,8 @@ for SparkDistill SFT.
 
 from __future__ import annotations
 
+import difflib
+import re
 from typing import Any
 
 from sparkproof.triton_dataset.anti_cheat import detect_removed_hardware_guard
@@ -142,18 +144,64 @@ def stamp_episode(record: dict[str, Any], episode: dict[str, Any]) -> dict[str, 
     return stamped
 
 
-def episode_to_messages(episode: dict[str, Any]) -> list[dict[str, str]]:
-    """Convert an episode into chat messages for SFT."""
+_THINK_RE = re.compile(r"^\s*<think>.*?</think>", re.DOTALL)
+
+
+def _think_block(content: str) -> str:
+    """The leading ``<think>...</think>`` rationale of an assistant turn, or ""."""
+    match = _THINK_RE.match(content or "")
+    return match.group(0).strip() if match else ""
+
+
+def render_repair_as_diff(content: str, previous_code: str, current_code: str) -> str:
+    """Render a repair assistant turn as reasoning + a unified diff, not the full program.
+
+    Repairs typically change <10% of a ~100-line kernel while re-emitting the whole file,
+    which wastes most of the tokens. This keeps the ``<think>`` rationale and replaces the
+    full code with the minimal patch that turns ``previous_code`` into ``current_code``.
+    Falls back to the original content when there is no code delta.
+    """
+    diff = "".join(
+        difflib.unified_diff(
+            previous_code.splitlines(keepends=True),
+            current_code.splitlines(keepends=True),
+            fromfile="a/previous_attempt.py",
+            tofile="b/fixed.py",
+        )
+    )
+    if not diff.strip():
+        return content
+    if not diff.endswith("\n"):
+        diff += "\n"
+    block = f"Apply this fix to your previous attempt:\n\n```diff\n{diff}```"
+    reasoning = _think_block(content)
+    return f"{reasoning}\n\n{block}" if reasoning else block
+
+
+def episode_to_messages(episode: dict[str, Any], *, repair_style: str = "full") -> list[dict[str, str]]:
+    """Convert an episode into chat messages for SFT.
+
+    ``repair_style="diff"`` renders repair/optimize assistant turns as a unified diff against
+    the previous attempt instead of the full program (dense, token-efficient). ``"full"``
+    (default) keeps every assistant turn as complete runnable code.
+    """
     system = episode.get("system") or (
         "You are a Triton 3.7.1 GPU kernel expert. Debug with real validator feedback "
         "and optimize only when measurements justify it."
     )
     messages: list[dict[str, str]] = [{"role": "system", "content": system}]
+    previous_code: str | None = None
     for turn in episode.get("turns") or []:
         role = turn.get("role")
         content = turn.get("content")
-        if role in {"user", "assistant"} and isinstance(content, str) and content.strip():
-            messages.append({"role": role, "content": content})
+        if not (role in {"user", "assistant"} and isinstance(content, str) and content.strip()):
+            continue
+        if role == "assistant":
+            current_code = extract_fenced_python(content)
+            if repair_style == "diff" and turn.get("kind") in {"repair", "optimize"} and previous_code is not None:
+                content = render_repair_as_diff(content, previous_code, current_code)
+            previous_code = current_code
+        messages.append({"role": role, "content": content})
     return messages
 
 
