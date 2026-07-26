@@ -33,6 +33,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 
 ### Changed
+- **Prompts are retargeted to the actual validating GPU (root-cause dataset-quality fix)**:
+  `sparkproof-triton-generate` now detects the GPU it validates on and, for any prompt that
+  declares a different `gpu_architecture` (e.g. a "Hopper SM90" prompt run on a Blackwell SM12x
+  miner), rewrites the SM label in the `system`/`prompt` text and updates `gpu_architecture` via
+  `build_prompts.reconcile_prompt_architecture`. This removes the task-label ↔ hardware mismatch
+  that made teachers add an SM guard which then failed validation (and induced the guard-removal
+  "repair"). No-op when the declared arch already matches or no GPU is detectable (dev/CPU).
 - **Prompts steer teachers to portable, non-hacky kernels (dataset-quality fix)**: analysis of the
   merged `sparkproof-mining` set showed repairs that "passed" by *deleting a hardware/SM
   architecture assertion* the model had added (e.g. a kernel prompted "for Hopper SM90" that then

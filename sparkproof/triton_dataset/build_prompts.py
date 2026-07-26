@@ -40,6 +40,29 @@ def default_system(gpu_architecture: str = ARCH_BLACKWELL) -> str:
 
 DEFAULT_SYSTEM = default_system(ARCH_BLACKWELL)
 
+
+def reconcile_prompt_architecture(record: dict[str, Any], target_architecture: str) -> bool:
+    """Retarget a prompt to the GPU architecture it is actually validated on.
+
+    Prompts bake a GPU/SM label at build time. When a miner validates on a different
+    GPU than the prompt declared (e.g. a "Hopper SM90" prompt run on Blackwell SM12x),
+    the teacher is asked for the wrong arch and may add an SM/capability guard that then
+    fails validation — inducing a repair that "passes" by deleting the guard. Rewrites the
+    SM label in the ``system`` and ``prompt`` text and updates ``gpu_architecture`` to the
+    real GPU. Returns True when the record was retargeted.
+    """
+    declared = record.get("gpu_architecture")
+    if not declared or declared == target_architecture:
+        return False
+    old_label, new_label = sm_label(declared), sm_label(target_architecture)
+    if old_label != new_label:
+        for field in ("system", "prompt"):
+            value = record.get(field)
+            if isinstance(value, str) and old_label in value:
+                record[field] = value.replace(old_label, new_label)
+    record["gpu_architecture"] = target_architecture
+    return True
+
 # TritonBench YAML is eval-only — never include "yaml" in training sources.
 
 DEFAULT_TRAIN_SOURCES = frozenset(
