@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from sparkproof.triton_dataset.anti_cheat import detect_removed_hardware_guard
+from sparkproof.triton_dataset.code_extract import extract_fenced_python
 from sparkproof.triton_dataset.training_cot import (
     normalize_training_reasoning,
     prose_rationale_from_response,
@@ -158,3 +160,31 @@ def episode_to_messages(episode: dict[str, Any]) -> list[dict[str, str]]:
 def trajectory_has_episode(trajectory: dict[str, Any]) -> bool:
     episode = (trajectory.get("metadata") or {}).get("episode")
     return isinstance(episode, dict) and bool(episode.get("turns"))
+
+
+def episode_removed_guard(episode: dict[str, Any]) -> str | None:
+    """Flag an episode whose repair passed by deleting a hardware/architecture guard.
+
+    Scans each failed assistant turn against the following assistant turn: if the later
+    code dropped a device/SM/compute-capability guard the failed attempt had, return the
+    reason. Non-blocking signal — the resulting kernel still passed hardware validation, so
+    this surfaces a suspicious repair for review rather than proving incorrectness.
+    """
+    assistants = [t for t in (episode.get("turns") or []) if t.get("role") == "assistant"]
+    for prev, nxt in zip(assistants, assistants[1:]):
+        if prev.get("passed") is False:
+            reason = detect_removed_hardware_guard(
+                extract_fenced_python(prev.get("content") or ""),
+                extract_fenced_python(nxt.get("content") or ""),
+            )
+            if reason:
+                return reason
+    return None
+
+
+def trajectory_removed_guard(trajectory: dict[str, Any]) -> str | None:
+    """Guard-removal flag for a published trajectory (via its episode), or None."""
+    episode = (trajectory.get("metadata") or {}).get("episode")
+    if isinstance(episode, dict):
+        return episode_removed_guard(episode)
+    return None

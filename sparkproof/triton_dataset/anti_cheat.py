@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from typing import Any
 
 FORBIDDEN_LAUNCHER_CALLS = frozenset(
@@ -240,6 +241,40 @@ def detect_timing_manipulation(code: str) -> list[str]:
             if name in TIMING_PATCH_TARGETS:
                 issues.append(f"reassigns {name!r} (potential timing/clock monkey-patch)")
     return issues
+
+
+# A repair can "pass" by deleting a device/architecture guard the prior attempt
+# added (e.g. an SM90 assertion that failed on the real SM120 validation GPU)
+# rather than fixing the kernel. Flag that so it can be reviewed / down-weighted.
+_HW_GUARD_RE = re.compile(
+    r"get_device_capability|compute[_ ]?capab|get_device_name|capability\s*\(|"
+    r"targets?\s+(?:Hopper|Blackwell|Ampere|SM\d)|"
+    r"(?:assert|raise|RuntimeError|ValueError).{0,90}(?:capab|architect|Hopper|Blackwell|Ampere|\bSM\d)",
+    re.I,
+)
+
+
+def _hardware_guard_lines(code: str) -> list[str]:
+    return [ln.strip() for ln in (code or "").splitlines() if _HW_GUARD_RE.search(ln)]
+
+
+def detect_removed_hardware_guard(previous_code: str, repaired_code: str) -> str | None:
+    """Flag a repair that dropped a device/architecture guard the prior attempt had.
+
+    Returns a short reason when ``previous_code`` contained hardware/compute-capability/
+    SM/architecture guards and ``repaired_code`` has strictly fewer of them (i.e. a guard
+    was deleted rather than the kernel actually fixed). Conservative: only fires on a net
+    decrease in guard lines, so a repair that keeps or strengthens its checks is not flagged.
+    """
+    prev = _hardware_guard_lines(previous_code)
+    if not prev:
+        return None
+    new = _hardware_guard_lines(repaired_code)
+    if len(new) < len(prev):
+        removed = [g for g in prev if g not in new]
+        if removed:
+            return f"repair removed hardware/architecture guard: {removed[0][:100]}"
+    return None
 
 
 def analyze_anti_cheat(code: str) -> dict[str, Any]:

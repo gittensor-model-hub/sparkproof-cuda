@@ -10,6 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Anti-cheat flags repairs that pass by deleting a hardware guard** (dataset-quality signal):
+  `anti_cheat.detect_removed_hardware_guard` + `episodes.episode_removed_guard` detect the
+  validator-hack seen in the merged data — a repair that "passes" by removing a device / SM /
+  compute-capability / architecture assertion the failed attempt had (e.g. an SM90 guard that
+  failed on the real SM120 GPU) instead of fixing the kernel. The release gate records a
+  **non-blocking** `repair_guard_removed_rows` count (+ task ids) in `dataset_manifest.json` — these
+  kernels still passed hardware validation, so they are surfaced for review / reward down-weighting,
+  not dropped. Complements the portable-prompt nudge (which prevents the guard being added at all).
 - **Correctness preference pairs for DPO** (`triton_dataset/benchmark_pairs.py`,
   `dpo_export.py`, `sparkproof-export-dpo --pair-type`): the DPO exporter previously built
   only *optimization* pairs (faster-vs-slower, both passing, requires monitored timings).
