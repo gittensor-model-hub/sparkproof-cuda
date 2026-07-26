@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from sparkproof.triton_dataset.decontaminate import TritonDecontaminator, extract_python_from_response
+from sparkproof.triton_dataset.episodes import trajectory_removed_guard
 from sparkproof.triton_dataset.novelty import NoveltyRegistry, compute_novelty_report
 from sparkproof.triton_dataset.task_policy import FORBIDDEN_TRAINING_ORIGINS
 
@@ -187,9 +188,21 @@ def run_release_gate(
     novelty_report = compute_novelty_report(verified_rows, registry).to_dict()
     (bundle_dir / "novelty_report.json").write_text(json.dumps(novelty_report, indent=2))
 
+    # Non-blocking quality signal: verified rows whose repair passed by deleting a
+    # hardware/architecture guard. These kernels still passed hardware validation (so they
+    # are not blocked), but the pattern is surfaced for review / reward down-weighting.
+    guard_removed = [
+        (traj.get("metadata") or {}).get("prompt_meta", {}).get("task_id")
+        for traj in verified_rows
+        if trajectory_removed_guard(traj)
+    ]
+
     manifest = build_manifest(trajectories=trajectories, dataset_version=dataset_version, bundle_dir=bundle_dir)
     manifest["blocked_rows"] = len(blocked)
     manifest["passed"] = len(blocked) == 0
+    manifest["repair_guard_removed_rows"] = len(guard_removed)
+    if guard_removed:
+        manifest["repair_guard_removed_task_ids"] = [t for t in guard_removed if t][:50]
     # Duplicates don't fail the gate — decontamination blocks eval leakage, novelty
     # only feeds reward accounting (novel_verified_rows), per issue #9's design.
     manifest["novelty"] = novelty_report
