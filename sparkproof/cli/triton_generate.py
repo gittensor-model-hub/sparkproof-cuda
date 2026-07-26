@@ -15,6 +15,7 @@ from sparkproof.generate.runner import iter_prompts
 from sparkproof.hashing import sha256_file
 from sparkproof.manifest import build_manifest
 from sparkproof.pipeline.blackwell import prove_blackwell_bundle
+from sparkproof.triton_dataset.build_prompts import reconcile_prompt_architecture
 from sparkproof.triton_dataset.decontaminate import TritonDecontaminator
 from sparkproof.triton_dataset.dpo_export import enrich_adjudication_with_responses, write_dpo_jsonl, export_dpo_jsonl
 from sparkproof.triton_dataset.failure_miner import mine_failure_to_tasks, record_failure
@@ -211,6 +212,19 @@ def main(argv: list[str] | None = None) -> int:
     filter_sources = parse_filter_set(args.filter_sources)
     filter_task_ids = parse_filter_set(args.filter_task_ids)
 
+    # Detect the GPU actually validating this run so prompts that declare a different
+    # architecture (e.g. "Hopper SM90" prompts run on Blackwell) are retargeted to the
+    # real hardware — otherwise the teacher is asked for the wrong arch and may add an
+    # SM guard that fails validation.
+    validating_architecture: str | None = None
+    try:
+        from sparkproof.gpu.architecture import require_supported_gpu
+
+        validating_architecture = require_supported_gpu(args.gpu)["gpu_architecture"]
+    except Exception as exc:  # noqa: BLE001 - dev/CPU or unsupported GPU: skip reconciliation
+        print(f"gpu-architecture reconciliation disabled ({exc})", file=sys.stderr)
+    arch_reconciled = 0
+
     for prompt_record in iter_prompts(
         args.prompts,
         args.limit,
@@ -224,6 +238,15 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             print(f"skip non-trainable task: {exc}", file=sys.stderr)
             continue
+
+        if validating_architecture and reconcile_prompt_architecture(prompt_record, validating_architecture):
+            arch_reconciled += 1
+            if arch_reconciled == 1:
+                print(
+                    f"retargeting prompts to the validating GPU architecture "
+                    f"{validating_architecture!r} (declared architecture differed)",
+                    file=sys.stderr,
+                )
 
         if args.orchestrate:
             try:
@@ -325,6 +348,13 @@ def main(argv: list[str] | None = None) -> int:
                 _append_jsonl(args.out / "failure_records.jsonl", failure)
                 for mined in mine_failure_to_tasks(failure):
                     _append_jsonl(args.out / "mined_tasks.jsonl", mined)
+
+    if arch_reconciled:
+        print(
+            f"retargeted {arch_reconciled} prompt(s) to the validating GPU architecture "
+            f"{validating_architecture!r}",
+            file=sys.stderr,
+        )
 
     if evolved_tasks:
         evolved_path = args.out / "evolved_tasks.jsonl"
