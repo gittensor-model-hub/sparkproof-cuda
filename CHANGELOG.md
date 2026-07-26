@@ -10,6 +10,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **External corpus → task seeds** (`sparkproof-import-external-tasks`): import
+  [KernelBook](https://huggingface.co/datasets/GPUMODE/KernelBook),
+  [opus multi-turn traces](https://huggingface.co/datasets/ppbhatt500/kernelbook-opus4.8-multiturn-traces),
+  and [gpt-oss reasoning traces](https://huggingface.co/datasets/ppbhatt500/kernelbook-triton-reasoning-traces)
+  as **PyTorch problems only** (origin `kernelbook_seed`). Filters to permissive
+  licenses, drops KernelBench-sourced rows, decontaminates against TritonBench +
+  [KernelBench](https://huggingface.co/datasets/ScalingIntelligence/KernelBench)
+  fingerprints, and only takes code-only repair hints from opus failed turns. Never
+  copies external CoT/messages/kernels — re-prove with `sparkproof-triton-generate` on a CC VM.
+  Script: `scripts/import_external_tasks.sh`.
 - **Anti-cheat flags repairs that pass by deleting a hardware guard** (dataset-quality signal):
   `anti_cheat.detect_removed_hardware_guard` + `episodes.episode_removed_guard` detect the
   validator-hack seen in the merged data — a repair that "passes" by removing a device / SM /
